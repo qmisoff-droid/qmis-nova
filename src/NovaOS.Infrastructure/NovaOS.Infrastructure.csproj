@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="NovaOS.Tests" />
+    <ProjectReference Include="../NovaOS.Core/NovaOS.Core.csproj" />
+  </ItemGroup>
+</Project>

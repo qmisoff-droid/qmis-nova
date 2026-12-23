@@ -1,0 +1,58 @@
+name: Windows build
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "scripts/**"
+      - "NOVA.sln"
+      - "global.json"
+      - "Directory.*"
+      - "NuGet.config"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: WinUI 3 · Release x64
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - name: Restore, build, test and publish
+        shell: pwsh
+        run: ./scripts/build.ps1
+      - name: Launch the published app
+        shell: pwsh
+        run: ./scripts/smoke.ps1
+      - name: Save test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nova-test-results
+          path: artifacts/tests/*.trx
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Save unpackaged application
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nova-win-x64
+          path: artifacts/app/
+          retention-days: 3
+          if-no-files-found: error
