@@ -10,7 +10,9 @@ public sealed partial class MainWindow : Window
     public MainWindow(MainViewModel viewModel)
     {
         ViewModel = viewModel;
+        App.TraceStartup("loading window XAML");
         InitializeComponent();
+        App.TraceStartup("window XAML loaded");
         AppWindow.Resize(new Windows.Graphics.SizeInt32(720, 510));
     }
 
@@ -19,11 +21,15 @@ public sealed partial class MainWindow : Window
     private async void VerifyStartup(object sender, RoutedEventArgs args)
     {
         Root.Loaded -= VerifyStartup;
+        App.TraceStartup("root loaded");
         try
         {
             await ViewModel.CheckCommand.ExecuteAsync(null);
             if (ViewModel.State == CheckState.Passed)
+            {
+                App.TraceStartup("verified");
                 Environment.ExitCode = 0;
+            }
         }
         finally
         {
