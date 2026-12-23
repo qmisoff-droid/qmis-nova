@@ -33,7 +33,7 @@ try {
 
     Invoke-NovaDotNet -Arguments (@('publish', 'src/NovaOS.App/NovaOS.App.csproj',
         '--no-build', '-o', 'artifacts/app') + $release)
-    foreach ($file in @('NovaOS.App.exe', 'NovaOS.App.dll', 'NovaOS.Core.dll',
+    foreach ($file in @('NovaOS.App.exe', 'NovaOS.App.dll', 'NovaOS.App.pri', 'NovaOS.Core.dll',
         'NovaOS.Infrastructure.dll', 'NovaOS.Presentation.dll', 'ru/NovaOS.Presentation.resources.dll')) {
         if (-not (Test-Path -LiteralPath "artifacts/app/$file" -PathType Leaf)) {
             throw "Publication is missing $file."

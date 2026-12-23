@@ -22,4 +22,14 @@
     <ProjectReference Include="../NovaOS.Infrastructure/NovaOS.Infrastructure.csproj" />
     <ProjectReference Include="../NovaOS.Presentation/NovaOS.Presentation.csproj" />
   </ItemGroup>
+  <!-- Unpackaged WinUI builds can omit the app's PRI and compiled XAML during publish.
+       See microsoft/WindowsAppSDK#6720. Keep the framework's own resource files intact. -->
+  <Target Name="PublishNovaResources" AfterTargets="Publish">
+    <ItemGroup>
+      <NovaResource Include="$(ProjectPriFullPath)" />
+      <NovaResource Include="$(TargetDir)*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NovaResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="WinUI resources: @(NovaResource->'%(Filename)%(Extension)')" />
+  </Target>
 </Project>
