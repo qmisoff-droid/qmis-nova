@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <data name="Heading" xml:space="preserve"><value>Application files</value></data>
+  <data name="Description" xml:space="preserve"><value>Check that NOVA can read its four main libraries. This check makes no changes to Windows.</value></data>
+  <data name="CheckLabel" xml:space="preserve"><value>Check files</value></data>
+  <data name="CancelLabel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="LanguageLabel" xml:space="preserve"><value>Русский</value></data>
+  <data name="Ready" xml:space="preserve"><value>Ready to check</value></data>
+  <data name="Running" xml:space="preserve"><value>Reading application files…</value></data>
+  <data name="Passed" xml:space="preserve"><value>All libraries are readable ({0} of {0}).</value></data>
+  <data name="Incomplete" xml:space="preserve"><value>Empty or unavailable files — {0}. Extract the full application folder and retry.</value></data>
+  <data name="Cancelled" xml:space="preserve"><value>Check cancelled. You can try again.</value></data>
+  <data name="Failed" xml:space="preserve"><value>Could not finish the check. Please try again.</value></data>
+</root>
