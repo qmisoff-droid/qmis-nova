@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Debug" />
+    <ProjectReference Include="../NovaOS.Core/NovaOS.Core.csproj" />
+    <ProjectReference Include="../NovaOS.Infrastructure/NovaOS.Infrastructure.csproj" />
+    <ProjectReference Include="../NovaOS.Presentation/NovaOS.Presentation.csproj" />
+  </ItemGroup>
+  <!-- Unpackaged WinUI builds can omit the app's PRI and compiled XAML during publish.
+       See microsoft/WindowsAppSDK#6720. Keep the framework's own resource files intact. -->
+  <Target Name="PublishNovaResources" AfterTargets="Publish">
+    <ItemGroup>
+      <NovaResource Include="$(ProjectPriFullPath)" />
+      <NovaResource Include="$(TargetDir)*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NovaResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+    <Message Importance="high" Text="WinUI resources: @(NovaResource->'%(Filename)%(Extension)')" />
+  </Target>
+</Project>

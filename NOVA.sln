@@ -1,0 +1,63 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NovaOS.App", "src\NovaOS.App\NovaOS.App.csproj", "{84975C1F-5EA1-4E10-8FDA-F88F40D31871}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NovaOS.Core", "src\NovaOS.Core\NovaOS.Core.csproj", "{E979D6D8-C901-4A0A-BE33-0D729EFE1D90}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NovaOS.Infrastructure", "src\NovaOS.Infrastructure\NovaOS.Infrastructure.csproj", "{6761B2CA-F4D1-45D2-B693-800FD7A1C51E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NovaOS.Presentation", "src\NovaOS.Presentation\NovaOS.Presentation.csproj", "{4A295A5A-8674-4ECC-A125-1D34B028E88E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NovaOS.Privileged", "src\NovaOS.Privileged\NovaOS.Privileged.csproj", "{33278F6E-6BBF-46F9-B229-4DFED7A805E2}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NovaOS.Tests", "tests\NovaOS.Tests\NovaOS.Tests.csproj", "{9C483653-9441-439D-8AEA-ECE5E7F5E992}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{84975C1F-5EA1-4E10-8FDA-F88F40D31871}.Debug|x64.ActiveCfg = Debug|x64
+		{84975C1F-5EA1-4E10-8FDA-F88F40D31871}.Debug|x64.Build.0 = Debug|x64
+		{84975C1F-5EA1-4E10-8FDA-F88F40D31871}.Release|x64.ActiveCfg = Release|x64
+		{84975C1F-5EA1-4E10-8FDA-F88F40D31871}.Release|x64.Build.0 = Release|x64
+		{E979D6D8-C901-4A0A-BE33-0D729EFE1D90}.Debug|x64.ActiveCfg = Debug|x64
+		{E979D6D8-C901-4A0A-BE33-0D729EFE1D90}.Debug|x64.Build.0 = Debug|x64
+		{E979D6D8-C901-4A0A-BE33-0D729EFE1D90}.Release|x64.ActiveCfg = Release|x64
+		{E979D6D8-C901-4A0A-BE33-0D729EFE1D90}.Release|x64.Build.0 = Release|x64
+		{6761B2CA-F4D1-45D2-B693-800FD7A1C51E}.Debug|x64.ActiveCfg = Debug|x64
+		{6761B2CA-F4D1-45D2-B693-800FD7A1C51E}.Debug|x64.Build.0 = Debug|x64
+		{6761B2CA-F4D1-45D2-B693-800FD7A1C51E}.Release|x64.ActiveCfg = Release|x64
+		{6761B2CA-F4D1-45D2-B693-800FD7A1C51E}.Release|x64.Build.0 = Release|x64
+		{4A295A5A-8674-4ECC-A125-1D34B028E88E}.Debug|x64.ActiveCfg = Debug|x64
+		{4A295A5A-8674-4ECC-A125-1D34B028E88E}.Debug|x64.Build.0 = Debug|x64
+		{4A295A5A-8674-4ECC-A125-1D34B028E88E}.Release|x64.ActiveCfg = Release|x64
+		{4A295A5A-8674-4ECC-A125-1D34B028E88E}.Release|x64.Build.0 = Release|x64
+		{33278F6E-6BBF-46F9-B229-4DFED7A805E2}.Debug|x64.ActiveCfg = Debug|x64
+		{33278F6E-6BBF-46F9-B229-4DFED7A805E2}.Debug|x64.Build.0 = Debug|x64
+		{33278F6E-6BBF-46F9-B229-4DFED7A805E2}.Release|x64.ActiveCfg = Release|x64
+		{33278F6E-6BBF-46F9-B229-4DFED7A805E2}.Release|x64.Build.0 = Release|x64
+		{9C483653-9441-439D-8AEA-ECE5E7F5E992}.Debug|x64.ActiveCfg = Debug|x64
+		{9C483653-9441-439D-8AEA-ECE5E7F5E992}.Debug|x64.Build.0 = Debug|x64
+		{9C483653-9441-439D-8AEA-ECE5E7F5E992}.Release|x64.ActiveCfg = Release|x64
+		{9C483653-9441-439D-8AEA-ECE5E7F5E992}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{84975C1F-5EA1-4E10-8FDA-F88F40D31871} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{E979D6D8-C901-4A0A-BE33-0D729EFE1D90} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{6761B2CA-F4D1-45D2-B693-800FD7A1C51E} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{4A295A5A-8674-4ECC-A125-1D34B028E88E} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{33278F6E-6BBF-46F9-B229-4DFED7A805E2} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{9C483653-9441-439D-8AEA-ECE5E7F5E992} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+	EndGlobalSection
+EndGlobal
