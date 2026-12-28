@@ -7,7 +7,7 @@
 - [PR №1](https://github.com/qmisoff-droid/qmis-nova/pull/1) объединён обычным merge-коммитом `a357ad47aa71a689da843f288ce1eff0dbbbc083`. В main находятся ТЗ и правила команды.
 - [PR №2](https://github.com/qmisoff-droid/qmis-nova/pull/2) объединён (`9d5d76375b4ba62283652d43cc9420ed1ea22f7a`). Проверенный head `74d93bda0a6586ad6629d3891f38ee14ff744b11`.
 - [PR №3](https://github.com/qmisoff-droid/qmis-nova/pull/3) переведён на main, diff из пяти документов подтверждён, объединён (`926d45f27e1435876e19d655919341ca17e8c52e`).
-- Для получения свежего пакета предложена отдельная ветка `release/rc1-package`: одно Windows CI, ZIP и SHA-256, 14 дней хранения пакета. Исходники приложения, тесты и ТЗ не меняются.
+- [PR №4](https://github.com/qmisoff-droid/qmis-nova/pull/4) объединён (`02730233f7e8cd4210fd856d7fd35c4ca66d23eb`). Исходники приложения, тесты и ТЗ не менялись; добавлена упаковка ZIP и SHA-256.
 - Незавершённая оболочка этапа 1 сохранена отдельно в [feat/stage-1-shell](https://github.com/qmisoff-droid/qmis-nova/tree/feat/stage-1-shell) (WIP, NOT VERIFIED, интеграция не завершена); не включаем её в RC. Приоритет — сохранение ранее проверенного минимального приложения. Это техническая предварительная версия, не выполнение всех требований ТЗ.
 
 ## Фактически реализовано
@@ -18,10 +18,10 @@ WinUI 3, RU/EN, асинхронная проверка чтения четыр�
 
 [Windows CI №51447509449](https://github.com/qmisoff-droid/qmis-nova/actions/runs/51447509449) для head PR №2 завершён успешно: Release x64, 0 ошибок, 0 предупреждений, 10/10 тестов, публикация EXE и smoke-тест загрузки окна и чтения четырёх DLL. Сохранение артефактов было успешным; на дату проверки список артефактов пуст (хранение 3 дня). Ранее на Linux также пройдено 10 тестов; полная сборка WinUI на Linux не поддерживается (см. [отчёт этапа 0](reviews/stage-0.md)).
 
-Новая проверка упаковки должна подтвердить фактическое создание архива. Клиентские Windows 10/11, визуальная проверка, доступность и установка из нового архива — NOT VERIFIED.
+**[Новый Windows CI №52400721079](https://github.com/qmisoff-droid/qmis-nova/actions/runs/52400721079)** для `d71e30bcaa6598779b11ce6d60b3ac182f48960a`: SUCCESS. Сборка и публикация прошли, 10/10 тестов (0 провалов, 0 пропусков), smoke-тест вернул `NOVA startup: verified`, архив и SHA-256 успешно созданы и загружены. [Артефакт nova-win-x64](https://github.com/qmisoff-droid/qmis-nova/actions/runs/52400721079/artifacts/18092828986) (97 963 054 байта, доступен до 12.01.2027 01:39 МСК); SHA-256 внутреннего ZIP: `dcce6efc76bffa9fd372cbca67ddf8aa9cb2f08c17e6383d1320dee784d35f30`. Отчёт тестов хранится 3 дня. Клиентские Windows 10/11, визуальная проверка, доступность и установка из нового архива — NOT VERIFIED.
 
 ## Дальнейшие действия
 
-1. Получить артефакт успешного Windows CI из [Actions](https://github.com/qmisoff-droid/qmis-nova/actions/workflows/build.yml), распаковать и проверить SHA-256 по README.
+1. Скачать [свежий пакет RC](https://github.com/qmisoff-droid/qmis-nova/actions/runs/52400721079/artifacts/18092828986), распаковать и проверить SHA-256 по README.
 2. Выполнить [чек-лист](POST_RELEASE.md) на обычной Windows 10/11.
 3. Только после этого опубликовать GitHub pre-release с архивом и SHA-256; стабильный выпуск пока невозможен.
