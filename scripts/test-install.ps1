@@ -39,7 +39,7 @@ try {
     if ($mode -ne 'opt-out') {
         $shortcut = $shell.CreateShortcut($link)
         if ($shortcut.TargetPath -ne $program -or $shortcut.WorkingDirectory.TrimEnd('\') -ne $destination -or
-            ($shortcut.IconLocation -split ',')[0] -ne $program -or $shortcut.Arguments) { throw "Invalid link $($shortcut.IconLocation)" }
+            ($shortcut.IconLocation -split ',')[0].Trim('"') -ne (Join-Path $destination 'Assets\Nova.ico') -or $shortcut.Arguments) { throw "Invalid link $($shortcut.IconLocation)" }
         Write-Output "Shortcut verified $mode $($shortcut.TargetPath)"
     }
     & (Join-Path $PSScriptRoot 'smoke.ps1') -AppFolder $destination

@@ -30,9 +30,9 @@ Source: "..\artifacts\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubd
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 [Icons]
 #ifndef Isolated
-Name: "{autoprograms}\NOVA OS Toolkit"; Filename: "{app}\NovaOS.App.exe"; WorkingDir: "{app}"; IconFilename: "{app}\NovaOS.App.exe"; IconIndex: 0
+Name: "{autoprograms}\NOVA OS Toolkit"; Filename: "{app}\NovaOS.App.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\Nova.ico"; IconIndex: 0
 #define DesktopRoot "{userdesktop}"
 #else
 #define DesktopRoot "{app}\Test Desktop"
 #endif
-Name: "{#DesktopRoot}\NOVA OS Toolkit"; Filename: "{app}\NovaOS.App.exe"; WorkingDir: "{app}"; IconFilename: "{app}\NovaOS.App.exe"; IconIndex: 0; Tasks: desktopicon
+Name: "{#DesktopRoot}\NOVA OS Toolkit"; Filename: "{app}\NovaOS.App.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\Nova.ico"; IconIndex: 0; Tasks: desktopicon

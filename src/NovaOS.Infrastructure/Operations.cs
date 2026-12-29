@@ -167,8 +167,12 @@ public static class Operations
                 FileAccess.ReadWrite, FileShare.None);
             using var sub = setting.Path.Length==0 ? null : Registry.CurrentUser.OpenSubKey(setting.Path, writable: true)
                 ?? throw new UnauthorizedAccessException("The selected registry key is unavailable.");
-            int? ReadCurrent()=>sub is null ? NativeSettings.Read(key) : Raw(sub,setting);
+            int? ReadCurrent(){
+                if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+                return sub is null ? NativeSettings.Read(key) : Raw(sub,setting);
+            }
             void WriteCurrent(int? n){
+                if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
                 if(sub is null)NativeSettings.Write(key,n);
                 else if(n.HasValue)sub.SetValue(setting.Name,n.Value,RegistryValueKind.DWord);
                 else sub.DeleteValue(setting.Name,false);

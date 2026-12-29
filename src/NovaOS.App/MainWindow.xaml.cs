@@ -138,7 +138,7 @@ public sealed partial class MainWindow : Window
         b.Click+=(_,_)=>click();
         return b;
     }
-    private Grid Pair(UIElement first, UIElement second,double threshold=680)
+    private Grid Pair(FrameworkElement first, FrameworkElement second,double threshold=680)
     {
         var g=new Grid{ColumnSpacing=16,RowSpacing=16};
         g.ColumnDefinitions.Add(new ColumnDefinition());g.ColumnDefinitions.Add(new ColumnDefinition());
