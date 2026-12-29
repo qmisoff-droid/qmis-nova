@@ -27,6 +27,41 @@ public sealed partial class MainWindow
     private TextBlock usage=null!, hardware=null!, disks=null!, network=null!;
     private Canvas graph=null!;
     private string Missing=>T("Нет данных","Unavailable");
+    private WindowsSnapshot? snapshot;
+    private DateTime? snapshotTime;
+    private bool checkingWindows;
+    private string SnapshotText()
+    {
+        if(snapshot is not { } x)return T("Локальная проверка ещё не выполнена","Local check not run yet");
+        string Count(int? n)=>n?.ToString()??Missing;
+        return $"{snapshotTime:t}  ·  "+T("Кэш Windows Update","Windows Update cache")+"   "+Count(x.Updates)
+            +"  ·  "+T("из них драйверов","including drivers")+"   "+Count(x.Drivers)
+            +"\n"+T("Устройства с ошибками","Devices reporting errors")+"   "+Count(x.Devices)
+            +"\n"+T("Лицензия Windows","Windows license")+"   "+(x.Licensed switch{true=>T("Активирована","Activated"),false=>T("Активация не подтверждена","Activation not confirmed"),_=>Missing})
+            +"\n"+(string.IsNullOrWhiteSpace(x.Storage)?T("Состояние дисков недоступно","Drive health unavailable"):x.Storage)
+            +"\nCPU · "+(x.Temperature is double c?$"{c:F1} °C (LibreHardwareMonitor)":T("Датчик температуры недоступен","Temperature sensor unavailable"));
+    }
+    private FrameworkElement WindowsStatus()
+    {
+        var box=Stack(8);
+        box.Children.Add(Label(T("Состояние Windows","Windows status"),17,true));
+        box.Children.Add(Label(SnapshotText()));
+        box.Children.Add(Label(T("По локальному кэшу без поиска в интернете. Данные могут устареть.","Offline cache only. Results may be stale."),12,false,true));
+        var read=ActionButton(checkingWindows?T("Читаем…","Reading…"):T("Обновить сведения","Refresh details"),async ()=>{
+            if(checkingWindows||smoke)return;
+            checkingWindows=true;RefreshPage();
+            try{
+                var result=await Task.Run(()=>WindowsSnapshot.Read(lifetime.Token));
+                snapshot=result;snapshotTime=DateTime.Now;
+                if(result.Devices>0)Notify(T("Есть устройства с ошибками. Откройте диагностику.","Device errors detected. Open Diagnostics."));
+                else Notify(T("Сведения обновлены","Details refreshed"));
+            }catch{Notify(T("Часть служб недоступна или проверка превысила лимит времени","Services unavailable or check timed out"));}
+            finally{checkingWindows=false;if(!closed && page is 0 or 1)RefreshPage();}
+        });
+        read.IsEnabled=!checkingWindows;
+        box.Children.Add(read);return Card(box);
+    }
+    private ProgressRing cpuGauge=null!,ramGauge=null!;
     private FrameworkElement Dashboard()
     {
         var s=Stack(16);
@@ -40,10 +75,32 @@ public sealed partial class MainWindow
         s.Children.Add(Card(top));
         var perf=Stack(10);
         usage=Label(T("Сбор показателей…","Sampling…"),17,true);
+        var gauges=new StackPanel{Spacing=12,Orientation=Orientation.Horizontal};
+        ProgressRing Meter(string name,Brush color){
+            var ring=new ProgressRing{IsIndeterminate=false,IsActive=true,Width=40,Height=40,Maximum=100,Foreground=color,Visibility=Visibility.Collapsed};
+            AutomationProperties.SetName(ring,name);
+            gauges.Children.Add(ring);
+            return ring;
+        }
+        cpuGauge=Meter("CPU",Accent);ramGauge=Meter("RAM",new SolidColorBrush(Microsoft.UI.Colors.Gray));
+        perf.Children.Add(gauges);
         perf.Children.Add(usage);
         graph=new Canvas{Height=95,HorizontalAlignment=HorizontalAlignment.Stretch};
         graph.SizeChanged+=(_,_)=>Draw();
+        graph.Background=new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var point=Label(T("Выберите точку графика","Select a graph sample"),12,false,true);
+        void Inspect(double fraction){
+            if(samples.Count==0)return;
+            long time=Environment.TickCount64;
+            var target=time-(1-Math.Clamp(fraction,0,1))*60000;
+            var near=samples.MinBy(x=>Math.Abs(x.Time-target));
+            string F(double? n)=>n.HasValue?$"{n:F1}%":Missing;
+            point.Text=Math.Abs(near.Time-target)>3000?Missing:$"−{(time-near.Time)/1000} s    CPU {F(near.Cpu)}    RAM {F(near.Ram)}";
+        }
+        graph.PointerMoved+=(_,e)=>Inspect(e.GetCurrentPoint(graph).Position.X/Math.Max(1,graph.ActualWidth));
+        graph.Tapped+=(_,e)=>Inspect(e.GetPosition(graph).X/Math.Max(1,graph.ActualWidth));
         perf.Children.Add(graph);
+        perf.Children.Add(point);
         perf.Children.Add(Label(T("60 с   ·   CPU — цветная линия   /   RAM — серая","60 s   ·   CPU — accent   /   RAM — grey"),12,false,true));
         network=Label("");
         perf.Children.Add(network);
@@ -65,6 +122,7 @@ public sealed partial class MainWindow
         }
         grid.SizeChanged+=(_,_)=>Layout();Layout();s.Children.Add(grid);
         s.Children.Add(ActionButton(T("Диагностика оборудования","Hardware diagnostics"),()=>Go(4)));
+        s.Children.Add(WindowsStatus());
         if(!smoke){timer.Start();_=UpdateMonitor();}
         return s;
     }
@@ -98,9 +156,14 @@ public sealed partial class MainWindow
             samples.Enqueue((now,m.Cpu,m.Memory));
             while(samples.Count>0 && now-samples.Peek().Time>60000)samples.Dequeue();
             string Percent(double? v)=>v.HasValue?$"{v:F0}%":Missing;
+            void SetGauge(ProgressRing ring,double? v){
+                ring.Visibility=v.HasValue?Visibility.Visible:Visibility.Collapsed;
+                if(v.HasValue)ring.Value=v.Value;
+            }
+            SetGauge(cpuGauge,m.Cpu); SetGauge(ramGauge,m.Memory);
             usage.Text="CPU   "+Percent(m.Cpu)+"       RAM   "+Percent(m.Memory)+(m.Total>0?$"   ·   {(m.Total-m.Available)/1073741824d:F1} / {m.Total/1073741824d:F1} GiB":"");
             network.Text=T("Сеть · приём + передача   ","Network · down + up   ")+(m.BytesPerSecond is long rate?$"{rate/1024d:N0} KiB/s":Missing);
-            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Занятость GPU (макс. движок)   ","GPU busiest engine   ")+Percent(g.Busy)+"\nVRAM · Σ   "+(g.Dedicated is double used?$"{used/1048576d:N0} MiB":Missing)+"\n"+T("Температура CPU недоступна","CPU temperature unavailable");
+            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Занятость GPU (макс. движок)   ","GPU busiest engine   ")+Percent(g.Busy)+"\nVRAM · Σ   "+(g.Dedicated is double used?$"{used/1048576d:N0} MiB":Missing)+"\n"+T("Температура CPU — в состоянии Windows","CPU temperature in Windows status");
             disks.Text=T("Свободно на дисках","Free disk space")+"\n"+(m.Drives.Count==0?Missing:string.Join("\n",m.Drives.Select(d=>$"{d.Name}   {d.Free/1073741824d:F1} / {d.Size/1073741824d:F1} GiB   ({100d*d.Free/d.Size:F0}%)")));
             uptime.Text=UptimeText();
             if(!advanced)hardware.Text=$"CPU   {m.Processor??Missing}\nGPU   {m.Graphics??Missing}\n"+T("Занятость движка GPU   ","GPU busiest engine   ")+Percent(g.Busy);
@@ -110,7 +173,7 @@ public sealed partial class MainWindow
             if(low.Length>0 && !lowSpaceNotified){Notify(health.Text);lowSpaceNotified=true;}
             if(low.Length==0)lowSpaceNotified=false;
             Draw();
-        }catch(Exception e){if(!closed&&page==0){usage.Text=Missing+" · "+e.GetType().Name;health.Text=hardware.Text=disks.Text=network.Text=Missing;graph.Children.Clear();}}
+        }catch(Exception e){if(!closed&&page==0){cpuGauge.Visibility=ramGauge.Visibility=Visibility.Collapsed;usage.Text=Missing+" · "+e.GetType().Name;health.Text=hardware.Text=disks.Text=network.Text=Missing;graph.Children.Clear();}}
         finally{polling=false;if(closed)gpu?.Dispose();}
     }
     private string report="";
@@ -138,7 +201,7 @@ public sealed partial class MainWindow
             output.Text=T("Получаем данные…","Reading…");
             try{
                 var details=await Task.Run(()=>Inspection.Query(true,inspection.Token));
-                report=DateTimeOffset.Now.ToString("u")+"\n"+RuntimeInformation.OSDescription+"\n"+ViewModel.Status+"\n"+(details.Length==0?Missing:details);
+                report=SnapshotText()+"\n"+DateTimeOffset.Now.ToString("u")+"\n"+RuntimeInformation.OSDescription+"\n"+ViewModel.Status+"\n"+(details.Length==0?Missing:details);
                 Notify(T("Отчёт собран","Report collected"));
             }catch(Exception ex){report=ex is OperationCanceledException?T("Отмена или тайм-аут","Cancelled or timed out"):Missing+" · "+ex.GetType().Name;}
             finally{inspection.Dispose();inspection=null;if(!closed&&page==4)RefreshPage();}

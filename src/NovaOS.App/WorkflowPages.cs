@@ -208,6 +208,7 @@ public sealed partial class MainWindow
                 content.Children.Add(report);
                 break;
         }
+        if(step is 0 or 1) panel.Children.Add(WindowsStatus());
         if (step < 5)
         {
             var reviewed = new CheckBox { Content = T("Шаг просмотрен", "Step reviewed"), IsChecked = state.Reviewed[step] };
@@ -233,6 +234,7 @@ public sealed partial class MainWindow
         "ShowExtensions" => T("Расширения файлов", "File extensions"),
         "ShowHidden" => T("Скрытые файлы", "Hidden files"),
         "Transparency" => T("Эффекты прозрачности", "Transparency effects"),
+        "TaskbarAnimations" => T("Оформление · анимации панели задач","Appearance · taskbar animations"),
         "GameMode" => T("Игровой режим", "Game Mode"),
         _ => key
     };
@@ -244,6 +246,8 @@ public sealed partial class MainWindow
             "Shows hidden items. Take care when deleting files."),
         "Transparency" => T("Добавляет полупрозрачные поверхности. Может снизить контрастность.",
             "Adds translucent surfaces. Contrast may decrease."),
+        "TaskbarAnimations" => T("Включает анимации панели задач. Эффект зависит от версии Windows и настроек специальных возможностей.",
+            "Enables taskbar animations. Effects depend on Windows version and accessibility settings."),
         _ => T("Windows отдаёт приоритет игре. Фоновые задачи могут замедлиться.",
             "Windows prioritizes games. Background tasks may slow down.")
     };
@@ -255,7 +259,7 @@ public sealed partial class MainWindow
     private bool TargetValue(string key) => key switch
     {
         "ShowExtensions" => true, "Transparency" => CurrentPlan.Profile == 0,
-        "GameMode" => CurrentPlan.Profile == 1, _ => false
+        "GameMode" => CurrentPlan.Profile == 1, "TaskbarAnimations" => CurrentPlan.Profile == 0, _ => false
     };
     private string ProfilePreview() => Profiles()[CurrentPlan.Profile] + "\n" +
         string.Join("\n",Operations.Keys.Select(k => KeyTitle(k) + " → " + ToggleText(TargetValue(k))));

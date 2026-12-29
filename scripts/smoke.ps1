@@ -1,12 +1,12 @@
 #Requires -Version 7.0
 [CmdletBinding()]
-param()
+param([string]$AppFolder = (Join-Path (Split-Path -Parent $PSScriptRoot) 'artifacts/app'))
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'WinUI startup requires Windows.' }
 
-$folder = Join-Path (Split-Path -Parent $PSScriptRoot) 'artifacts/app'
+$folder = $AppFolder
 $start = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $folder 'NovaOS.App.exe'))
 $start.UseShellExecute = $false
 $start.WorkingDirectory = $folder

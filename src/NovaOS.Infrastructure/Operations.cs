@@ -26,6 +26,7 @@ public static class Operations
         ["ShowExtensions"] = new(Explorer, "HideFileExt", 0, 1),
         ["ShowHidden"] = new(Explorer, "Hidden", 1, 2),
         ["Transparency"] = new(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1, 0),
+        ["TaskbarAnimations"] = new(Explorer, "TaskbarAnimations", 1, 0),
         ["GameMode"] = new(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, 0)
     };
     public static string[] Keys => Settings.Keys.ToArray();
