@@ -236,6 +236,10 @@ public sealed partial class MainWindow
         "ShowExtensions" => T("Расширения файлов", "File extensions"),
         "ShowHidden" => T("Скрытые файлы", "Hidden files"),
         "Transparency" => T("Эффекты прозрачности", "Transparency effects"),
+        "NovaStartup" => T("Автозагрузка NOVA","Launch NOVA at sign-in"),
+        "HideComputer" => T("Скрывать имя ПК в обзоре","Hide computer name on Dashboard"),
+        "DragContents" => T("Содержимое окна при перемещении","Show window contents while dragging"),
+        "TooltipMotion" => T("Анимация подсказок","Tooltip animation"),
         "MenuMotion" => T("Анимация меню","Menu animation"),
         "ComboMotion" => T("Раскрытие списков","Combo box animation"),
         "TaskbarAnimations" => T("Оформление · анимации панели задач","Appearance · taskbar animations"),
@@ -244,6 +248,10 @@ public sealed partial class MainWindow
     };
     private string KeyInfo(string key) => key switch
     {
+        "NovaStartup" => T("Запись Run для установленной в стандартную папку NOVA. Окно откроется при входе и потребует ресурсов. Windows может блокировать запуск.", "Run entry for NOVA installed in its default folder. Opens a window at sign-in and consumes resources. Windows can block startup."),
+        "HideComputer" => T("При следующем открытии обзора заменяет имя ПК общей подписью. Отчёты и модели оборудования остаются видимыми.", "Replaces the PC name next time Dashboard opens. Reports and hardware models remain visible."),
+        "DragContents" => T("При отключении Windows может выводить только контур окна. Меньше перерисовок, содержимое при перемещении не видно.", "Off allows outline-only dragging. Fewer redraws, but contents may disappear while dragging."),
+        "TooltipMotion" => T("При отключении стандартные подсказки появляются без перехода. Собственные эффекты программ могут сохраниться.", "Off removes transitions from standard tooltips. Custom app animations may remain."),
         "ShowExtensions" => T("Показывает типы файлов. При переименовании можно случайно изменить расширение.",
             "Shows file types. Renaming a file may accidentally change its extension."),
         "ShowHidden" => T("Показывает скрытые объекты. Будьте осторожны при удалении.",
@@ -264,13 +272,14 @@ public sealed partial class MainWindow
         true => T("Вкл.", "On"), false => T("Выкл.", "Off"), _ => T("Нет данных", "Unknown")
     };
     private string[] Profiles() => [T("Сбалансированный","Balanced"), T("Игровой","Gaming"), T("Ноутбук","Laptop")];
+    private static bool ManualOnly(string key)=>key is "NovaStartup" or "HideComputer";
     private bool TargetValue(string key) => key switch
     {
         "ShowExtensions" => true, "Transparency" => CurrentPlan.Profile == 0,
-        "GameMode" => CurrentPlan.Profile == 1, "TaskbarAnimations" or "MenuMotion" or "ComboMotion" => CurrentPlan.Profile == 0, _ => false
+        "GameMode" => CurrentPlan.Profile == 1, "DragContents" or "TooltipMotion" or "TaskbarAnimations" or "MenuMotion" or "ComboMotion" => CurrentPlan.Profile == 0, _ => false
     };
     private string ProfilePreview() => Profiles()[CurrentPlan.Profile] + "\n" +
-        string.Join("\n",Operations.Keys.Select(k => KeyTitle(k) + " → " + ToggleText(TargetValue(k))));
+        string.Join("\n",Operations.Keys.Where(k=>!ManualOnly(k)).Select(k => KeyTitle(k) + " → " + ToggleText(TargetValue(k))));
 
     private FrameworkElement Energy()
     {
@@ -339,7 +348,12 @@ public sealed partial class MainWindow
             item.Children.Add(Label(KeyTitle(key) + "   ·   " + ToggleText(actual),17,true));
             item.Children.Add(Label(KeyInfo(key)));
             item.Children.Add(Label(T("Текущий пользователь · UAC для точки восстановления · индивидуальный откат по журналу","Current user · UAC for restore point · individual undo from history"),12,false,true));
-            var target = TargetValue(key);
+            if(actual==null && (ManualOnly(key) || key is "TooltipMotion" or "DragContents" or "MenuMotion" or "ComboMotion")){
+                item.Children.Add(Label(T("Чтение недоступно. Изменения заблокированы.","Cannot read state. Changes blocked.")));
+                panel.Children.Add(Card(item));
+                continue;
+            }
+            var target = ManualOnly(key) ? actual!=true : TargetValue(key);
             string? previous=null;
             try{previous=Operations.PreviousFlag(key) is bool b?ToggleText(b):T("Значение по умолчанию","Default value");}
             catch(InvalidOperationException){}catch{item.Children.Add(Label(T("Журнал недоступен","History unavailable")));}
@@ -355,7 +369,7 @@ public sealed partial class MainWindow
                 }, KeyInfo(key) + "\n" + T("Настройка текущего пользователя. Для точки восстановления может потребоваться UAC. Откат возвращает сохранённое значение.",
                     "Current user only. Creating a restore point may require UAC. Undo restores the saved value."));
             }
-            var apply = ActionButton(T("По профилю","Profile target") + " · " + ToggleText(target), async () => await Change(false,target), true);
+            var apply = ActionButton((ManualOnly(key)?T("Изменить","Change"):T("По профилю","Profile target")) + " · " + ToggleText(target), async () => await Change(false,target), true);
             apply.IsEnabled = _flowJob == null && actual != target;
             item.Children.Add(apply);
             if (actual == target || actual == null)

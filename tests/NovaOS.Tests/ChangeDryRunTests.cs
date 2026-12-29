@@ -7,9 +7,19 @@ namespace NovaOS.Tests;
 public sealed class ChangeDryRunTests
 {
     [TestMethod]
+    public void StartupRejectsForeignValuesAndArguments()
+    {
+        const string own="\"C:\\Test NOVA\\NovaOS.App.exe\"";
+        Assert.AreEqual(0,NativeSettings.StartupState(null,own));
+        Assert.AreEqual(1,NativeSettings.StartupState(own,own));
+        Assert.ThrowsExactly<InvalidDataException>(()=>NativeSettings.StartupState(own+" --other",own));
+        Assert.ThrowsExactly<InvalidDataException>(()=>NativeSettings.StartupState(1,own));
+    }
+
+    [TestMethod]
     public async Task RecordsBeforeWriteAndRestoresEachSetting()
     {
-        foreach(var key in new[]{"MenuMotion","ComboMotion","PowerPlan"})
+        foreach(var key in new[]{"DragContents","TooltipMotion","HideComputer","NovaStartup","MenuMotion","ComboMotion","PowerPlan"})
         {
             int? value=0;
             List<Operations.Change> disk=[];

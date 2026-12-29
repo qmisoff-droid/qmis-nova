@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.ComponentModel;
 
@@ -33,9 +34,38 @@ internal static class NativeSettings
         return result.ToArray();
     }
     private static uint Getter(string key)=>key switch{
-        "MenuMotion"=>0x1002, "ComboMotion"=>0x1004, _=>throw new ArgumentOutOfRangeException(nameof(key))};
+        "DragContents"=>0x26, "TooltipMotion"=>0x1016, "MenuMotion"=>0x1002, "ComboMotion"=>0x1004, _=>throw new ArgumentOutOfRangeException(nameof(key))};
+    private static string PrivacyFile => Path.Combine(Operations.DirectoryPath,"hide-computer");
+    internal static int StartupState(object? raw,string command) =>
+        raw is null ? 0 : raw is string value && value==command ? 1 : throw new InvalidDataException();
+
+    private static int Startup(int? target=null)
+    {
+        if(!OperatingSystem.IsWindows())throw new PlatformNotSupportedException();
+        var exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs","NOVA OS Toolkit","NovaOS.App.exe");
+        var command="\""+exe+"\"";
+        if(command.Length>=260 || !string.Equals(exe,Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))
+            throw new NotSupportedException();
+        using var run=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",target.HasValue)
+            ?? throw new UnauthorizedAccessException();
+        const string name="NovaOS.Toolkit";
+        var raw=run.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if(raw!=null && run.GetValueKind(name)!=RegistryValueKind.String)throw new InvalidDataException();
+        int current=StartupState(raw,command);
+        if(target==1 && current==0)run.SetValue(name,command,RegistryValueKind.String);
+        if(target==0 && current==1)run.DeleteValue(name);
+        return current;
+    }
+
     internal static int Read(string key)
     {
+        if(key=="NovaStartup")return Startup();
+        if(key=="HideComputer"){
+            try{return File.ReadAllText(PrivacyFile)=="1"?1:throw new InvalidDataException();}
+            catch(FileNotFoundException){return 0;}
+            catch(DirectoryNotFoundException){return 0;}
+        }
         if(key=="PowerPlan"){
             uint code=PowerGetActiveScheme(0,out var ptr);
             if(code!=0)throw new Win32Exception((int)code);
@@ -57,6 +87,14 @@ internal static class NativeSettings
             return;
         }
         if(value is not (0 or 1))throw new InvalidDataException();
-        if(!SetFlag(Getter(key)+1,0,value.Value,3))throw new Win32Exception();
+        if(key=="NovaStartup"){Startup(value);return;}
+        if(key=="HideComputer"){
+            if(value==0)File.Delete(PrivacyFile);
+            else {using var file=new FileStream(PrivacyFile,FileMode.CreateNew);file.WriteByte(49);}
+            return;
+        }
+        bool success=key=="DragContents" ? SetFlag(0x25,(uint)value.Value,0,3)
+            : SetFlag(Getter(key)+1,0,value.Value,3);
+        if(!success)throw new Win32Exception();
     }
 }

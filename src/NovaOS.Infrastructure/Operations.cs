@@ -27,6 +27,10 @@ public static class Operations
         ["ShowHidden"] = new(Explorer, "Hidden", 1, 2),
         ["Transparency"] = new(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1, 0),
         ["TaskbarAnimations"] = new(Explorer, "TaskbarAnimations", 1, 0),
+        ["DragContents"] = new("", "SPI_SETDRAGFULLWINDOWS", 1, 0),
+        ["TooltipMotion"] = new("", "SPI_SETTOOLTIPANIMATION", 1, 0),
+        ["HideComputer"] = new("", "HideComputer", 1, 0),
+        ["NovaStartup"] = new("", "NovaStartup", 1, 0),
         ["MenuMotion"] = new("", "SPI_SETMENUANIMATION", 1, 0),
         ["ComboMotion"] = new("", "SPI_SETCOMBOBOXANIMATION", 1, 0),
         ["GameMode"] = new(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, 0)
@@ -45,7 +49,7 @@ public static class Operations
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static long? checkpoint;
     private static Guid pointId;
-    private static string DirectoryPath => Path.Combine(
+    internal static string DirectoryPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NovaOS", "Changes");
     private static string Journal => Path.Combine(DirectoryPath, "changes.json");
 

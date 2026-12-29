@@ -36,3 +36,18 @@ Name: "{autoprograms}\NOVA OS Toolkit"; Filename: "{app}\NovaOS.App.exe"; Workin
 #define DesktopRoot "{app}\Test Desktop"
 #endif
 Name: "{#DesktopRoot}\NOVA OS Toolkit"; Filename: "{app}\NovaOS.App.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Assets\Nova.ico"; IconIndex: 0; Tasks: desktopicon
+
+#ifndef Isolated
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Value: String;
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Run';
+  if CurUninstallStep = usUninstall then
+    if RegQueryStringValue(HKCU, Key, 'NovaOS.Toolkit', Value) then
+      if Value = '"' + ExpandConstant('{app}\NovaOS.App.exe') + '"' then
+        RegDeleteValue(HKCU, Key, 'NovaOS.Toolkit');
+end;
+#endif

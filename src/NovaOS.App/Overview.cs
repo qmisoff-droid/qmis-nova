@@ -71,7 +71,9 @@ public sealed partial class MainWindow
     {
         var s=Stack(16);
         var top=Stack(14);
-        top.Children.Add(Label(Environment.MachineName,22,true));
+        bool hidden;
+        try{hidden=Operations.Read("HideComputer")!=false;}catch{hidden=true;}
+        top.Children.Add(Label(hidden?T("Этот компьютер","This PC"):Environment.MachineName,22,true));
         uptime=SectionHint;
         health=Label(T("Свободное место · ожидаем данные","Disk space · waiting for samples"));
         top.Children.Add(health);
