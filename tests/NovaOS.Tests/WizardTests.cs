@@ -20,3 +20,30 @@ public sealed class WizardTests
         }
     }
 }
+
+[TestClass]
+public sealed class PackageQueueTests
+{
+    [TestMethod]
+    public async Task FailurePreservesFailedAndUnstartedPackages()
+    {
+        Dictionary<string,PackageStage> stages=[];
+        await Assert.ThrowsExactlyAsync<IOException>(()=>PackageQueue.Run(["a","b","c"],
+            (id,_)=>id=="b"?Task.FromException(new IOException()):Task.CompletedTask,
+            (id,state)=>stages[id]=state,default));
+        Assert.AreEqual(PackageStage.Succeeded,stages["a"]);
+        Assert.AreEqual(PackageStage.Failed,stages["b"]);
+        Assert.AreEqual(PackageStage.Waiting,stages["c"]);
+    }
+
+    [TestMethod]
+    public async Task CancellationKeepsCurrentSuccessAndStopsNextLaunch()
+    {
+        using var cancel=new CancellationTokenSource();
+        var completed=new List<string>();
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(()=>PackageQueue.Run(["a","b"],
+            (id,_)=>{cancel.Cancel();return Task.CompletedTask;},
+            (id,state)=>{if(state==PackageStage.Succeeded)completed.Add(id);},cancel.Token));
+        CollectionAssert.AreEqual(new[]{"a"},completed);
+    }
+}

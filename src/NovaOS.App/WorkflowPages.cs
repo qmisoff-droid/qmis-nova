@@ -41,7 +41,7 @@ public sealed partial class MainWindow
                         Reviewed.Length: 5, Packages: not null, Results: not null })
                         throw new InvalidDataException();
                     if(state.Step is >=0 and <5 && !state.Selected[state.Step])state.Step=-1;
-                    state.Packages = Operations.Ids.Where(id => state.Packages.Contains(id)).ToList();
+                    state.Packages = state.Packages.Where(id=>Operations.Ids.Contains(id)).Distinct().ToList();
                     return _flowPlan = state;
                 }
             }
@@ -141,7 +141,15 @@ public sealed partial class MainWindow
         if (_flowJob != null)
         {
             panel.Children.Add(new ProgressBar { IsIndeterminate = true });
-            panel.Children.Add(ActionButton(T("Остановить", "Stop"), () => _flowJob?.Cancel()));
+            var stop=ActionButton(T("Остановить","Stop"),()=>{
+                _flowJob?.Cancel();
+                if(!_flowClosed)RefreshPage();
+            });
+            if(_flowJob.IsCancellationRequested){
+                stop.IsEnabled=false;
+                stop.Content=T("Ожидание остановки…","Waiting for stop…");
+            }
+            panel.Children.Add(stop);
         }
         return panel;
     }
@@ -220,7 +228,10 @@ public sealed partial class MainWindow
                 break;
             case 2:
                 content.Children.Add(Label(QueueSummary()));
-                content.Children.Add(ActionButton(T("Выбрать программы","Choose apps"), () => Go(3), true));
+                if(_packageStages.Count>0)content.Children.Add(Label(PackageReport()));
+                if(state.Packages.Count>0 && _flowJob==null)
+                    content.Children.Add(ActionButton(T("Установить очередь","Install queue"),async ()=>await InstallQueue(),true));
+                content.Children.Add(ActionButton(T("Выбрать программы","Choose apps"), () => Go(3), state.Packages.Count==0));
                 break;
             case 3:
                 content.Children.Add(WindowsPage(T("Конфиденциальность","Privacy"), "ms-settings:privacy"));
@@ -435,6 +446,39 @@ public sealed partial class MainWindow
         return panel;
     }
 
+    private readonly Dictionary<string,PackageStage> _packageStages=[];
+    private string PackageReport()=>string.Join("\n",_packageStages.Select(pair=>pair.Key+" · "+(pair.Value switch{
+        PackageStage.Succeeded=>T("WinGet завершён успешно","WinGet succeeded"),
+        PackageStage.Running=>T("Выполняется","Running"),
+        PackageStage.Failed=>T("Ошибка последней попытки","Failed at last attempt"),
+        PackageStage.Cancelled=>T("Отменено","Cancelled"),
+        _=>T("Не запускалось","Not started")})));
+
+    private async Task InstallQueue()
+    {
+        var queue=CurrentPlan.Packages;
+        var batch=queue.ToArray();
+        if(batch.Length==0 || smoke)return;
+        await RunFlow(T("Установка приложений","Install apps"),async token=>{
+            _packageStages.Clear();
+            _flowInstalled="";
+            await PackageQueue.Run(batch, Operations.Install, (id,stage)=>{
+                _packageStages[id]=stage;
+                if(stage==PackageStage.Running){
+                    _flowStatus=$"{Array.IndexOf(batch,id)+1} / {batch.Length}    {id}…";
+                    if(!_flowClosed)RefreshPage();
+                }
+                if(stage==PackageStage.Succeeded){
+                    queue.Remove(id);
+                    FlowResult(id+T(" · WinGet завершён успешно"," · WinGet succeeded"));
+                }
+            },token);
+            _flowStatus=T("Очередь выполнена","Queue completed");
+            }, string.Join("\n",batch) + "\n\n" + T(
+                "Установщики могут потребовать согласие и изменить систему. Отмена останавливает очередь после текущей установки. Удаление через параметры Windows. Если создать точку восстановления не удастся, установка не начнётся.",
+                "Installers may require consent and change the system. Cancellation stops the queue after the current installation. Uninstall in Windows Settings. If a restore point cannot be created, installation is blocked."));
+    }
+
     private FrameworkElement Store()
     {
         var panel = FlowPanel();
@@ -444,27 +488,8 @@ public sealed partial class MainWindow
         basket.Children.Add(caption);
         basket.Children.Add(Label(T("WinGet • источник winget. Для точки восстановления нужен UAC. Windows может ограничивать частоту создания точек.",
             "WinGet • winget source. A restore point requires UAC. Windows may rate-limit restore points."),14,false,true));
-        var install = ActionButton(T("Установить очередь","Install queue"), async () =>
-        {
-            var batch = queue.ToArray();
-            if (batch.Length == 0) return;
-            await RunFlow(T("Установка приложений","Install apps"), async token =>
-            {
-                for (int i = 0; i < batch.Length; ++i)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var id = batch[i];
-                    _flowStatus = $"{i+1} / {batch.Length}    {id}…";
-                    if (!_flowClosed) RefreshPage();
-                    await Operations.Install(id,token);
-                    queue.Remove(id);
-                    FlowResult(id + T(" · WinGet завершён успешно", " · WinGet succeeded"));
-                }
-                _flowStatus = T("Очередь выполнена", "Queue completed");
-            }, string.Join("\n",batch) + "\n\n" + T(
-                "Установщики могут потребовать согласие и изменить систему. Отмена останавливает очередь после текущей установки. Удаление через параметры Windows. Если создать точку восстановления не удастся, установка не начнётся.",
-                "Installers may require consent and change the system. Cancellation stops the queue after the current installation. Uninstall in Windows Settings. If a restore point cannot be created, installation is blocked."));
-        },true);
+        var install = ActionButton(T("Установить очередь","Install queue"), async () => await InstallQueue(),true);
+        if(_packageStages.Count>0)basket.Children.Add(Label(PackageReport()));
         basket.Children.Add(install);
         basket.Children.Add(ActionButton(T("Показать установленные программы","List installed apps"), async () =>
             await RunFlow("WinGet", async token =>
