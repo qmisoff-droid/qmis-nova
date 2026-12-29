@@ -47,3 +47,9 @@
 - [Каналы Windows App SDK](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/stable-channel) и [поддерживаемые ОС](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/support)
 - [Автономная поставка Windows App SDK](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/self-contained-deploy/deploy-self-contained-apps) и [уровни выполнения манифеста](https://learn.microsoft.com/en-us/windows/win32/sbscs/application-manifests)
 - [Результаты проверок этапа 0](reviews/stage-0.md)
+
+## Дополнение для 1.0.0-rc.1
+
+Выше описан исторический этап 0. MainWindow теперь содержит NavigationView, состояния страниц и локальный план. MainViewModel обслуживает проверку DLL. LocalMonitor собирает показатели в рабочем потоке. Inspection выполняет фиксированные запросы CIM. Operations сериализует операции, проверяет набор идентификаторов и источник WinGet, сохраняет журнал pending до записи и сверяет значение после неё. При конфликте откат останавливается. Для создания точки вызывается системный PowerShell с постоянным скриптом и UAC. Для SFC допускается только /verifyonly. Privileged по-прежнему не поставляется. Вынесение логики страниц в отдельные модели представления остаётся задачей.
+
+GPU Engine и GPU Adapter Memory запрашиваются через системный PDH. Счётчики процессов суммируются для одного движка, отображается максимум движков. Сумма Dedicated Usage по адаптерам отражает использование, а не физическую ёмкость. При отсутствии данных значение неизвестно.

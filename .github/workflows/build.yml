@@ -32,6 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
         with:
           global-json-file: global.json
@@ -40,6 +41,8 @@ jobs:
         run: ./scripts/build.ps1
       - name: Launch the published app
         shell: pwsh
+        env:
+          NOVA_PREVIEW: settings
         run: ./scripts/smoke.ps1
       - name: Save test results
         if: ${{ !cancelled() }}
@@ -52,6 +55,11 @@ jobs:
       - name: Package technical RC and compute SHA-256
         shell: pwsh
         run: ./scripts/package.ps1
+      - name: Verify installed binary and uninstall on ephemeral Windows
+        shell: pwsh
+        env:
+          NOVA_RUNNER_TYPE: ${{ runner.environment }}
+        run: ./scripts/test-install.ps1
       - name: Save release package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -60,3 +68,63 @@ jobs:
           retention-days: 14
           compression-level: 0
           if-no-files-found: error
+
+  publish-rc2:
+    needs: build
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'synchronize' &&
+      github.repository == 'qmisoff-droid/qmis-nova' && github.actor == 'qmisoff-droid' &&
+      github.event.pull_request.number == 6 && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'release/1.0.0-rc1' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: read
+    steps:
+      # No checkout or execution of downloaded files in the publishing job.
+      - name: Publish verified Windows candidate only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/pulls/6" --jq .head.sha)" = "$TARGET"
+          if [[ "$(gh api "repos/$GH_REPO/commits/$TARGET" --jq '.parents[0].sha')" != dd890c857518bdeda7c1c2ef6825486a63b2c5a3 ]]; then exit 0; fi
+          gh run download "$GITHUB_RUN_ID" -n nova-win-x64 -D package
+          cd package
+          prefix=NOVA-1.0.0-rc.2
+          assets=()
+          for f in "$prefix-Setup-x64.exe" "$prefix-source.zip" "$prefix-win-x64.zip"; do
+            test -s "$f"
+            test "$(sha256sum "$f")" = "$(tr -d '\r' < "$f.sha256")"
+            assets+=("$f" "$f.sha256")
+          done
+          test "$(head -c 2 "$prefix-Setup-x64.exe")" = MZ
+          unzip -tq "$prefix-source.zip"
+          unzip -tq "$prefix-win-x64.zip"
+          cat > ../notes.md <<'NOTES'
+          **Windows 10/11 x64 · предварительный выпуск**. Для установки скачайте NOVA-1.0.0-rc.2-Setup-x64.exe и сверьте SHA-256. Установщик без цифровой подписи. Закройте NOVA перед установкой. Ярлык на рабочем столе включён по умолчанию. Переносной ZIP распакуйте полностью. Удаление через «Параметры → Приложения».
+
+          ## Что изменилось по сравнению с RC1
+
+          - Новый значок и обновлённый интерфейс WinUI 3, адаптивное сравнение профилей и семь категорий оптимизации.
+          - Раздельная скорость приёма и передачи, диагностика счётчиков, температуры CPU и GPU при наличии совместимых датчиков LibreHardwareMonitor.
+          - Мастер с выбором шагов, сохранением плана, локальной проверкой и отчётом. Общая очередь WinGet сохраняет оставшиеся пакеты. Отмена ждёт завершения текущего установщика.
+          - Индивидуальный откат настроек перетаскивания окон, подсказок, видимости имени ПК в обзоре и автозапуска NOVA из стандартной папки.
+
+          ## Проверки и ограничения
+
+          Windows Server 2025 CI прошёл сборку Release x64, автотесты и запуск WinUI. Изолированный вариант Inno Setup проверен с ярлыком, без него и при повторной установке, включая проверку файлов, запуск и удаление. Обычный Setup с регистрацией в Windows отдельно не запускался.
+
+          На Windows 10/11 ещё предстоит проверить обновление поверх RC1, датчики, UAC, применение и откат параметров, точки восстановления и реальные установки WinGet. Системные изменения в CI не выполнялись. Перед изменениями сделайте резервную копию. Бенчмарки — Coming Soon.
+          NOTES
+          printf '\n[CI и результаты тестов](https://github.com/%s/actions/runs/%s) · [Инструкция](https://github.com/%s/blob/%s/README.md)\n' "$GH_REPO" "$GITHUB_RUN_ID" "$GH_REPO" "$TARGET" >> ../notes.md
+          tag=v1.0.0-rc.2
+          gh release create "$tag" "${assets[@]}" --draft --prerelease --target "$TARGET" --title "NOVA OS Toolkit 1.0.0-rc.2" --notes-file ../notes.md
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" = 6
+          gh release edit "$tag" --draft=false --prerelease --latest=false
+

@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Globalization;
 using System.Resources;
 using System.Windows.Input;
@@ -38,7 +39,7 @@ public sealed class MainViewModel : ObservableObject
     public string CheckLabel => Text(nameof(CheckLabel));
     public string CancelLabel => Text(nameof(CancelLabel));
     public string LanguageLabel => Text(nameof(LanguageLabel));
-    public string Version => $"v{typeof(MainViewModel).Assembly.GetName().Version?.ToString(3)}";
+    public string Version => "v" + (typeof(MainViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? typeof(MainViewModel).Assembly.GetName().Version?.ToString(3));
 
     public CheckState State
     {

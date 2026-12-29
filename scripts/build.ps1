@@ -33,7 +33,7 @@ try {
 
     Invoke-NovaDotNet -Arguments (@('publish', 'src/NovaOS.App/NovaOS.App.csproj',
         '--no-build', '-o', 'artifacts/app') + $release)
-    foreach ($file in @('NovaOS.App.exe', 'NovaOS.App.dll', 'NovaOS.App.pri', 'App.xbf', 'MainWindow.xbf',
+    foreach ($file in @('NovaOS.App.exe', 'Assets/Nova.ico', 'Assets/Nova.png', 'NovaOS.App.dll', 'NovaOS.App.pri', 'App.xbf', 'MainWindow.xbf',
         'NovaOS.Core.dll',
         'NovaOS.Infrastructure.dll', 'NovaOS.Presentation.dll', 'ru/NovaOS.Presentation.resources.dll')) {
         if (-not (Test-Path -LiteralPath "artifacts/app/$file" -PathType Leaf)) {
