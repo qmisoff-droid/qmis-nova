@@ -41,6 +41,8 @@ jobs:
         run: ./scripts/build.ps1
       - name: Launch the published app
         shell: pwsh
+        env:
+          NOVA_PREVIEW: settings
         run: ./scripts/smoke.ps1
       - name: Save test results
         if: ${{ !cancelled() }}

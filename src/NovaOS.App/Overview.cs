@@ -65,21 +65,22 @@ public sealed partial class MainWindow
     private FrameworkElement Dashboard()
     {
         var s=Stack(16);
-        var top=Stack(8);
+        var top=Stack(14);
         top.Children.Add(Label(Environment.MachineName,22,true));
-        uptime=Label(UptimeText(),14,false,true);
-        top.Children.Add(uptime);
+        uptime=SectionHint;
         health=Label(T("Свободное место · ожидаем данные","Disk space · waiting for samples"));
         top.Children.Add(health);
         top.Children.Add(ActionButton(T("Открыть мастер настройки","Start setup"),()=>Go(1),true));
-        s.Children.Add(Card(top));
+        top.Children.Add(ActionButton(T("Диагностика","Diagnostics"),()=>Go(4)));
+        top.Children.Add(ActionButton(T("Установить программы","Install apps"),()=>Go(3)));
         var perf=Stack(10);
         usage=Label(T("Сбор показателей…","Sampling…"),17,true);
-        var gauges=new StackPanel{Spacing=12,Orientation=Orientation.Horizontal};
+        var gauges=new StackPanel{Spacing=10,Orientation=Orientation.Horizontal};
+        perf.Children.Add(Label(T("Нагрузка за минуту","Last minute"),19,true));
         ProgressRing Meter(string name,Brush color){
-            var ring=new ProgressRing{IsIndeterminate=false,IsActive=true,Width=40,Height=40,Maximum=100,Foreground=color,Visibility=Visibility.Collapsed};
+            var ring=new ProgressRing{IsIndeterminate=false,IsActive=true,Width=34,Height=34,Maximum=100,Foreground=color,Visibility=Visibility.Collapsed};
             AutomationProperties.SetName(ring,name);
-            gauges.Children.Add(ring);
+            gauges.Children.Add(ring);gauges.Children.Add(Label(name,13,true));
             return ring;
         }
         cpuGauge=Meter("CPU",Accent);ramGauge=Meter("RAM",new SolidColorBrush(Microsoft.UI.Colors.Gray));
@@ -99,29 +100,30 @@ public sealed partial class MainWindow
         }
         graph.PointerMoved+=(_,e)=>Inspect(e.GetCurrentPoint(graph).Position.X/Math.Max(1,graph.ActualWidth));
         graph.Tapped+=(_,e)=>Inspect(e.GetPosition(graph).X/Math.Max(1,graph.ActualWidth));
-        perf.Children.Add(graph);
+        var graphHost=new ContentControl{Content=graph,IsTabStop=true,HorizontalContentAlignment=HorizontalAlignment.Stretch};
+        AutomationProperties.SetName(graphHost,T("График. Стрелками выберите отсчёт","Chart. Use arrows to select a sample"));
+        double cursor=1;
+        graphHost.KeyDown+=(_,e)=>{
+            if(e.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right){
+                cursor=Math.Clamp(cursor+(e.Key==Windows.System.VirtualKey.Left?-1:1)/30d,0,1);
+                Inspect(cursor);e.Handled=true;
+            }
+        };
+        AutomationProperties.SetLiveSetting(point,Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        perf.Children.Add(graphHost);
         perf.Children.Add(point);
         perf.Children.Add(Label(T("60 с   ·   CPU — цветная линия   /   RAM — серая","60 s   ·   CPU — accent   /   RAM — grey"),12,false,true));
         network=Label("");
         perf.Children.Add(network);
-        s.Children.Add(Card(perf));
+        s.Children.Add(Pair(Card(perf,true),Card(top),760));
         var mode=new ToggleSwitch{Header=T("Расширенные сведения","Advanced details"),IsOn=advanced,
             OnContent=T("Вкл.","On"),OffContent=T("Выкл.","Off")};
         mode.Toggled+=(_,_)=>{advanced=mode.IsOn;SaveAppearance();_=UpdateMonitor();};
         s.Children.Add(mode);
-        var grid=new Grid{ColumnSpacing=16,RowSpacing=16};
-        grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition());
-        grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
         hardware=Label(Missing); disks=Label(Missing);
-        var left=Card(hardware);var right=Card(disks);
-        grid.Children.Add(left);grid.Children.Add(right);
-        void Layout(){
-            bool wide=grid.ActualWidth>=640;
-            Grid.SetColumnSpan(left,wide?1:2);Grid.SetColumnSpan(right,wide?1:2);
-            Grid.SetColumn(right,wide?1:0);Grid.SetRow(right,wide?0:1);
-        }
-        grid.SizeChanged+=(_,_)=>Layout();Layout();s.Children.Add(grid);
-        s.Children.Add(ActionButton(T("Диагностика оборудования","Hardware diagnostics"),()=>Go(4)));
+        var system=Stack(10);system.Children.Add(Label(T("Оборудование","Hardware"),18,true));system.Children.Add(hardware);
+        var volumes=Stack(10);volumes.Children.Add(Label(T("Хранилище","Storage"),18,true));volumes.Children.Add(disks);
+        s.Children.Add(Pair(Card(system),Card(volumes)));
         s.Children.Add(WindowsStatus());
         if(!smoke){timer.Start();_=UpdateMonitor();}
         return s;
@@ -129,6 +131,10 @@ public sealed partial class MainWindow
     private void Draw()
     {
         graph.Children.Clear();
+        for(int i=0;i<5;i++){
+            var rule=new Line{X1=0,X2=graph.ActualWidth,Y1=2+i*22.75,Y2=2+i*22.75,Stroke=TitleText.Foreground,Opacity=.10,StrokeThickness=1};
+            graph.Children.Add(rule);
+        }
         var now=Environment.TickCount64;
         for(int i=0;i<2;i++){
             Polyline? line=null;long previous=0;
@@ -170,7 +176,7 @@ public sealed partial class MainWindow
             var low=m.Drives.Where(d=>d.Free < .1*d.Size).Select(d=>d.Name).ToArray();
             health.Text=low.Length>0?T("Меньше 10% свободного места на ","Less than 10% free on ")+string.Join(", ",low)
                 :m.Drives.Count==0?T("Диски · нет данных","Drives · unavailable"):T("На доступных томах свободно не менее 10%","At least 10% free on reported volumes");
-            if(low.Length>0 && !lowSpaceNotified){Notify(health.Text);lowSpaceNotified=true;}
+            if(low.Length>0 && !lowSpaceNotified){Notify(health.Text,InfoBarSeverity.Warning);lowSpaceNotified=true;}
             if(low.Length==0)lowSpaceNotified=false;
             Draw();
         }catch(Exception e){if(!closed&&page==0){cpuGauge.Visibility=ramGauge.Visibility=Visibility.Collapsed;usage.Text=Missing+" · "+e.GetType().Name;health.Text=hardware.Text=disks.Text=network.Text=Missing;graph.Children.Clear();}}
@@ -190,11 +196,11 @@ public sealed partial class MainWindow
         var run=ActionButton(ViewModel.CheckLabel,()=>{},true);run.Command=ViewModel.CheckCommand;
         var stop=ActionButton(ViewModel.CancelLabel,()=>{});stop.Command=ViewModel.CancelCommand;
         result.SetBinding(TextBlock.TextProperty,new Microsoft.UI.Xaml.Data.Binding{Source=ViewModel,Path=new PropertyPath("Status"),Mode=Microsoft.UI.Xaml.Data.BindingMode.OneWay});
-        check.Children.Add(run);check.Children.Add(stop);s.Children.Add(Card(check));
+        check.Children.Add(Pair(run,stop,460));s.Children.Add(Card(check,true));
         var info=Stack();
         info.Children.Add(Label(T("Диски, драйверы и Windows","Drives, drivers and Windows"),18,true));
         info.Children.Add(Label(T("Состояние физических дисков, ошибки устройств, статус лицензии и последние установленные исправления. Отсутствие записей не гарантирует исправность.","Physical disk health, device errors, license status and recent hotfixes. Missing entries do not imply a healthy system.")));
-        var output=Label(report);output.IsTextSelectionEnabled=true;
+        var output=Label(report.Length==0?T("Отчёта пока нет. Запустите сбор данных.","No report yet. Run inspection to collect data."):report);output.IsTextSelectionEnabled=true;
         info.Children.Add(ActionButton(T("Собрать отчёт","Run inspection"),async ()=>{
             if(inspection!=null)return;
             inspection=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
@@ -255,9 +261,9 @@ public sealed partial class MainWindow
         Utility(T("Защита системы Windows","Windows System Protection"),"SystemPropertiesProtection.exe");
         Utility(T("Открыть мастер восстановления","Open System Restore"),"rstrui.exe");
         s.Children.Add(Label(T("Журнал изменений","Change log"),18,true));
-        try{var log=Operations.History();s.Children.Add(Label(string.IsNullOrWhiteSpace(log)?T("Нет записей","No entries"):log));}catch{ s.Children.Add(Label(Missing)); }
+        try{var log=Operations.History();s.Children.Add(Label(string.IsNullOrWhiteSpace(log)?T("Журнал пуст. Здесь появятся подтверждённые изменения.","No changes yet. Confirmed changes will appear here."):log));}catch{ s.Children.Add(Label(Missing)); }
         s.Children.Add(ActionButton(T("Перейти к откату настроек","Review and undo settings"),()=>Go(2)));
-        return Card(s);
+        return Card(s,true);
     }
     private FrameworkElement Benchmarks()
     {

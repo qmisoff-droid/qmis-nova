@@ -78,6 +78,7 @@ public sealed partial class MainWindow
         if (_flowJob != null || _flowClosed) return;
         using var job = new CancellationTokenSource();
         _flowJob = job;
+        var severity=InfoBarSeverity.Informational;
         try
         {
             if (warning != null && !await Confirm(name, warning)) return;
@@ -93,6 +94,7 @@ public sealed partial class MainWindow
         }
         catch (Exception ex)
         {
+            severity=InfoBarSeverity.Error;
             var reason = ex switch
             {
                 UnauthorizedAccessException => T("Недостаточно прав.", "Access denied."),
@@ -119,7 +121,7 @@ public sealed partial class MainWindow
             if (!_flowClosed)
             {
                 RefreshPage();
-                if (_flowStatus.Length > 0) Notify(_flowStatus);
+                if (_flowStatus.Length > 0) Notify(_flowStatus,severity);
             }
         }
     }
@@ -163,7 +165,7 @@ public sealed partial class MainWindow
             T("Программы","Software"), T("Конфиденциальность и оформление","Privacy and appearance"),
             T("Питание, автозагрузка и игры","Power, startup and games"), T("Итоговый отчёт","Summary")];
         var content = Stack();
-        panel.Children.Add(Card(content));
+        panel.Children.Add(Card(content,true));
         content.Children.Add(Label($"{step+1} / 6    {titles[step]}", 20, true));
         var progress = new ProgressBar { Maximum = 6, Value = step + 1 };
         AutomationProperties.SetName(progress, titles[step]);
@@ -234,6 +236,8 @@ public sealed partial class MainWindow
         "ShowExtensions" => T("Расширения файлов", "File extensions"),
         "ShowHidden" => T("Скрытые файлы", "Hidden files"),
         "Transparency" => T("Эффекты прозрачности", "Transparency effects"),
+        "MenuMotion" => T("Анимация меню","Menu animation"),
+        "ComboMotion" => T("Раскрытие списков","Combo box animation"),
         "TaskbarAnimations" => T("Оформление · анимации панели задач","Appearance · taskbar animations"),
         "GameMode" => T("Игровой режим", "Game Mode"),
         _ => key
@@ -246,6 +250,10 @@ public sealed partial class MainWindow
             "Shows hidden items. Take care when deleting files."),
         "Transparency" => T("Добавляет полупрозрачные поверхности. Может снизить контрастность.",
             "Adds translucent surfaces. Contrast may decrease."),
+        "MenuMotion" => T("Плавное открытие стандартных меню. Без анимации они появляются сразу, но переход может казаться резким.",
+            "Animate standard menus. Disabling the effect makes them appear immediately but more abruptly."),
+        "ComboMotion" => T("Плавное раскрытие стандартных списков. Отключение убирает визуальную подсказку. Не все приложения учитывают этот параметр.",
+            "Slide open standard lists. Disabling removes a visual cue. Some apps ignore this preference."),
         "TaskbarAnimations" => T("Включает анимации панели задач. Эффект зависит от версии Windows и настроек специальных возможностей.",
             "Enables taskbar animations. Effects depend on Windows version and accessibility settings."),
         _ => T("Windows отдаёт приоритет игре. Фоновые задачи могут замедлиться.",
@@ -259,11 +267,47 @@ public sealed partial class MainWindow
     private bool TargetValue(string key) => key switch
     {
         "ShowExtensions" => true, "Transparency" => CurrentPlan.Profile == 0,
-        "GameMode" => CurrentPlan.Profile == 1, "TaskbarAnimations" => CurrentPlan.Profile == 0, _ => false
+        "GameMode" => CurrentPlan.Profile == 1, "TaskbarAnimations" or "MenuMotion" or "ComboMotion" => CurrentPlan.Profile == 0, _ => false
     };
     private string ProfilePreview() => Profiles()[CurrentPlan.Profile] + "\n" +
         string.Join("\n",Operations.Keys.Select(k => KeyTitle(k) + " → " + ToggleText(TargetValue(k))));
 
+    private FrameworkElement Energy()
+    {
+        var box=Stack(10);
+        box.Children.Add(Label(T("Питание","Power"),19,true));
+        string[] names=[T("Сбалансированная","Balanced"),T("Экономия энергии","Power saver"),T("Высокая производительность","High performance")];
+        int current;
+        try{current=Operations.ActivePlan();}
+        catch{
+            box.Children.Add(Label(T("Текущая схема нестандартна или недоступна. Выберите её в Windows.","Custom or unavailable plan. Manage it in Windows.")));
+            box.Children.Add(WindowsPage(T("Параметры питания","Power settings"),"ms-settings:powersleep"));
+            return Card(box);
+        }
+        var detail=T("Активная схема Windows. Экономия может снизить скорость, высокая производительность увеличивает нагрев и расход батареи. Нужна доступная схема и разрешение политики. UAC для точки восстановления. Для отката верните прежнюю схему.",
+            "Active Windows plan. Power saver can reduce performance. High performance can increase heat and battery use. Requires an available plan and policy permission. UAC for the restore point. Undo returns to the previous plan.");
+        box.Children.Add(Label(detail,14,false,true));
+        var plan=new ComboBox{Header=T("Сейчас · ","Current · ")+names[current],ItemsSource=names,SelectedIndex=current};
+        box.Children.Add(plan);
+        async Task ChangePlan(int target,bool undo){
+            var name=names[current]+" → "+names[target];
+            await RunFlow(name,async token=>{
+                if(Operations.ActivePlan()!=current)throw new InvalidOperationException();
+                if(undo)await Operations.Undo("PowerPlan",token);
+                else await Operations.SelectPlan(target,current,token);
+                FlowResult(name+" · "+names[Operations.ActivePlan()]);
+            },detail);
+        }
+        var apply=ActionButton(T("Сменить схему","Switch plan"),async ()=>await ChangePlan(plan.SelectedIndex,false),true);
+        apply.IsEnabled=false;
+        plan.SelectionChanged+=(_,_)=>apply.IsEnabled=_flowJob==null && plan.SelectedIndex>=0 && plan.SelectedIndex!=current;
+        box.Children.Add(apply);
+        try{
+            if(Operations.UndoTarget("PowerPlan") is int old)
+                box.Children.Add(ActionButton(T("Вернуть · ","Restore · ")+names[old],async ()=>await ChangePlan(old,true)));
+        }catch(InvalidOperationException){}catch{box.Children.Add(Label(T("Журнал недоступен","History unavailable")));}
+        return Card(box);
+    }
     private FrameworkElement Optimization()
     {
         var panel = FlowPanel();
@@ -280,7 +324,8 @@ public sealed partial class MainWindow
         summary.Children.Add(Label(ProfilePreview()));
         summary.Children.Add(Label(T("Подтверждайте каждое изменение отдельно. Может потребоваться повторный вход в Windows.",
             "Confirm changes individually. You may need to sign in again."),14,false,true));
-        panel.Children.Add(Card(summary));
+        panel.Children.Add(Card(summary,true));
+        panel.Children.Add(Energy());
         foreach (var key in Operations.Keys)
         {
             bool? actual;
@@ -288,10 +333,14 @@ public sealed partial class MainWindow
             var item = Stack(9);
             item.Children.Add(Label(KeyTitle(key) + "   ·   " + ToggleText(actual),17,true));
             item.Children.Add(Label(KeyInfo(key)));
+            item.Children.Add(Label(T("Текущий пользователь · UAC для точки восстановления · индивидуальный откат по журналу","Current user · UAC for restore point · individual undo from history"),12,false,true));
             var target = TargetValue(key);
+            string? previous=null;
+            try{previous=Operations.PreviousFlag(key) is bool b?ToggleText(b):T("Значение по умолчанию","Default value");}
+            catch(InvalidOperationException){}catch{item.Children.Add(Label(T("Журнал недоступен","History unavailable")));}
             async Task Change(bool undo, bool value)
             {
-                var name = KeyTitle(key) + " → " + (undo ? T("Откат", "Undo") : ToggleText(value));
+                var name = KeyTitle(key) + " · "+ToggleText(actual)+" → " + (undo ? previous : ToggleText(value));
                 await RunFlow(name, async token =>
                 {
                     if (!undo && Operations.Read(key) != actual) throw new InvalidOperationException(T("Состояние изменилось.", "State changed."));
@@ -306,7 +355,7 @@ public sealed partial class MainWindow
             item.Children.Add(apply);
             if (actual == target || actual == null)
                 item.Children.Add(ActionButton(T("Вручную","Manual") + " · " + ToggleText(!target), async () => await Change(false,!target)));
-            item.Children.Add(ActionButton(T("Вернуть сохранённое значение","Restore saved value"), async () => await Change(true,false)));
+            if(previous!=null)item.Children.Add(ActionButton(T("Вернуть · ","Restore · ")+previous, async () => await Change(true,false)));
             panel.Children.Add(Card(item));
         }
         panel.Children.Add(WindowsPage(T("Автозагрузка","Startup"),"ms-settings:startupapps"));
@@ -361,7 +410,7 @@ public sealed partial class MainWindow
             output.IsTextSelectionEnabled = true;
             basket.Children.Add(new ScrollViewer { Content = output, MaxHeight = 220 });
         }
-        panel.Children.Add(Card(basket));
+        panel.Children.Add(Card(basket,true));
         void UpdateQueue()
         {
             caption.Text = T("Очередь", "Queue") + $"   {queue.Count}\n" + QueueSummary();
@@ -398,7 +447,10 @@ public sealed partial class MainWindow
                 };
                 products.Children.Add(entry);
             }
-            if (products.Children.Count == 0) products.Children.Add(Label(T("Нет совпадений","No matches")));
+            if (products.Children.Count == 0){
+                products.Children.Add(Label(T("Ничего не найдено. Измените запрос или категорию.","No results. Try another name or category.")));
+                products.Children.Add(ActionButton(T("Сбросить фильтры","Reset filters"),()=>{search.Text="";category.SelectedIndex=0;}));
+            }
         }
         search.TextChanged += (_,_) => { _flowQuery = search.Text; Filter(); };
         category.SelectionChanged += (_,_) =>
@@ -408,8 +460,7 @@ public sealed partial class MainWindow
             Filter();
         };
         Filter();
-        panel.Children.Add(search);
-        panel.Children.Add(category);
+        panel.Children.Add(Pair(search,category,540));
         panel.Children.Add(Card(products));
         panel.Children.Add(ActionButton(T("К мастеру","Back to setup"), () => Go(1)));
         return panel;

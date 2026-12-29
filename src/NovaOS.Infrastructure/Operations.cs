@@ -27,14 +27,23 @@ public static class Operations
         ["ShowHidden"] = new(Explorer, "Hidden", 1, 2),
         ["Transparency"] = new(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", 1, 0),
         ["TaskbarAnimations"] = new(Explorer, "TaskbarAnimations", 1, 0),
+        ["MenuMotion"] = new("", "SPI_SETMENUANIMATION", 1, 0),
+        ["ComboMotion"] = new("", "SPI_SETCOMBOBOXANIMATION", 1, 0),
         ["GameMode"] = new(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, 0)
     };
+    public static int ActivePlan()=>NativeSettings.Read("PowerPlan");
+    public static Task<string> SelectPlan(int plan,int expected,CancellationToken token)
+    {
+        if(plan is <0 or >2)throw new ArgumentOutOfRangeException(nameof(plan));
+        return ChangeAsync("PowerPlan",plan,token,expected);
+    }
     public static string[] Keys => Settings.Keys.ToArray();
-    internal static Setting Resolve(string key) => Settings.TryGetValue(key, out var setting)
+    internal static Setting Resolve(string key) => key=="PowerPlan" ? new Setting("", "PowerSetActiveScheme",1,0) : Settings.TryGetValue(key, out var setting)
         ? setting : throw new ArgumentOutOfRangeException(nameof(key));
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static long? checkpoint;
+    private static Guid pointId;
     private static string DirectoryPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NovaOS", "Changes");
     private static string Journal => Path.Combine(DirectoryPath, "changes.json");
@@ -48,8 +57,9 @@ public static class Operations
         foreach (var item in entries)
         {
             var setting = Resolve(item.Key);
-            if (setting.Decode(item.Applied) is null ||
-                (item.Original.HasValue && setting.Decode(item.Original) is null) ||
+            bool Valid(int? n)=>item.Key=="PowerPlan" ? n is 0 or 1 or 2 :
+                n==null ? setting.Path.Length>0 : setting.Decode(n)!=null;
+            if (!Valid(item.Applied) || !Valid(item.Original) ||
                 item.State is not ("pending" or "applied" or "undone"))
                 throw new InvalidDataException("Invalid change history.");
         }
@@ -88,12 +98,14 @@ public static class Operations
     {
         var setting = Resolve(key);
         if (!OperatingSystem.IsWindows()) return null;
+        if(setting.Path.Length==0)return setting.Decode(NativeSettings.Read(key));
         using var sub = Registry.CurrentUser.OpenSubKey(setting.Path);
         return sub is null ? null : setting.Decode(Raw(sub, setting));
     }
 
     public static Task<string> Apply(string key, bool enabled, CancellationToken token) =>
-        ChangeAsync(key, enabled, token);
+        Settings.ContainsKey(key) ? ChangeAsync(key, enabled ? Resolve(key).On : Resolve(key).Off, token)
+            : throw new ArgumentOutOfRangeException(nameof(key));
     public static Task<string> Undo(string key, CancellationToken token) => ChangeAsync(key, null, token);
 
     internal static int UndoIndex(List<Change> history, string key, int? current)
@@ -106,7 +118,45 @@ public static class Operations
         return index;
     }
 
-    private static Task<string> ChangeAsync(string key, bool? enabled, CancellationToken token)
+    public static bool? PreviousFlag(string key)=>Resolve(key).Decode(UndoTarget(key));
+    public static int? UndoTarget(string key)
+    {
+        Resolve(key);
+        return (Load().LastOrDefault(x=>x.Key==key && x.State!="undone")
+            ?? throw new InvalidOperationException("No recorded change.")).Original;
+    }
+
+    internal static async Task<string> ExecuteChange(string key,int? requested,Func<int?> read,Action<int?> write,
+        List<Change> history,Action<List<Change>> save,Func<Task> checkpointAction,CancellationToken token,int? expected=null)
+    {
+        var current=read();
+        if(expected.HasValue && current!=expected)throw new InvalidOperationException("The setting changed.");
+        int index;
+        int? target;
+        if(requested.HasValue){
+            if(history.Any(x=>x.Key==key && x.State=="pending"))throw new InvalidOperationException("Undo the interrupted change first.");
+            target=requested;
+            if(current==target)return "OK";
+            index=history.Count;
+            history.Add(new(DateTimeOffset.UtcNow,key,current,target.Value,"pending"));
+        }else{
+            index=UndoIndex(history,key,current);
+            target=history[index].Original;
+        }
+        if(target!=current){
+            await checkpointAction();
+            token.ThrowIfCancellationRequested();
+            if(read()!=current)throw new InvalidOperationException("The setting changed.");
+            if(requested.HasValue)save(history);
+            write(target);
+            if(read()!=target)throw new IOException("Verification failed.");
+        }
+        history[index]=history[index] with { State=requested.HasValue?"applied":"undone" };
+        save(history);
+        return "OK";
+    }
+
+    private static Task<string> ChangeAsync(string key, int? requested, CancellationToken token,int? expected=null)
     {
         var setting = Resolve(key);
         return Serialized(async () =>
@@ -115,40 +165,16 @@ public static class Operations
             Directory.CreateDirectory(DirectoryPath);
             using var lease = new FileStream(Path.Combine(DirectoryPath, "lock"), FileMode.OpenOrCreate,
                 FileAccess.ReadWrite, FileShare.None);
-            using var sub = Registry.CurrentUser.OpenSubKey(setting.Path, writable: true)
+            using var sub = setting.Path.Length==0 ? null : Registry.CurrentUser.OpenSubKey(setting.Path, writable: true)
                 ?? throw new UnauthorizedAccessException("The selected registry key is unavailable.");
-            var current = Raw(sub, setting);
-            var history = Load();
-            int index;
-            int? target;
-            if (enabled is bool on)
-            {
-                target = on ? setting.On : setting.Off;
-                if (history.Any(entry => entry.Key == key && entry.State == "pending"))
-                    throw new InvalidOperationException("Undo the interrupted change first.");
-                if (target == current) return "OK";
-                index = history.Count;
-                history.Add(new(DateTimeOffset.UtcNow, key, current, target.Value, "pending"));
+            int? ReadCurrent()=>sub is null ? NativeSettings.Read(key) : Raw(sub,setting);
+            void WriteCurrent(int? n){
+                if(sub is null)NativeSettings.Write(key,n);
+                else if(n.HasValue)sub.SetValue(setting.Name,n.Value,RegistryValueKind.DWord);
+                else sub.DeleteValue(setting.Name,false);
             }
-            else
-            {
-                index = UndoIndex(history, key, current);
-                target = history[index].Original;
-            }
-
-            if (target != current)
-            {
-                await EnsurePoint(token);
-                token.ThrowIfCancellationRequested();
-                if (Raw(sub, setting) != current) throw new InvalidOperationException("The setting changed.");
-                if (enabled.HasValue) Save(history); // Persist the original before writing to HKCU.
-                if (target is int n) sub.SetValue(setting.Name, n, RegistryValueKind.DWord);
-                else sub.DeleteValue(setting.Name, false);
-                if (Raw(sub, setting) != target) throw new IOException("Verification failed.");
-            }
-            history[index] = history[index] with { State = enabled.HasValue ? "applied" : "undone" };
-            Save(history);
-            return "OK";
+            return await ExecuteChange(key,requested,ReadCurrent,WriteCurrent,Load(),Save,
+                ()=>EnsurePoint(token),token,expected);
         }, token);
     }
 
@@ -167,13 +193,15 @@ public static class Operations
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         token.ThrowIfCancellationRequested();
-        if (!force && checkpoint is long start && Stopwatch.GetElapsedTime(start) < TimeSpan.FromMinutes(30))
-            return "OK";
-        // Constant script only. A successful WMI return alone does not prove a new point was created.
-        const string script = """
+        bool reuse=!force && checkpoint is long start && Stopwatch.GetElapsedTime(start)<TimeSpan.FromMinutes(30);
+        Guid id=reuse ? pointId : Guid.NewGuid();
+        // Only a locally generated GUID in fixed hexadecimal format enters this constant script.
+        var script="$id='NOVA "+id.ToString("N")+"'\n"+"""
             $ErrorActionPreference = 'Stop'
-            $id = 'NOVA ' + [Guid]::NewGuid().ToString('N')
             $sr = [wmiclass]'\\.\root\default:SystemRestore'
+            foreach ($point in $sr.GetInstances()) {
+                if ($point.Description -eq $id) { exit 0 }
+            }
             $r = $sr.CreateRestorePoint($id, 12, 100)
             if ($r.ReturnValue -ne 0) { exit 2 }
             for ($i=0; $i -lt 10; $i++) {
@@ -194,7 +222,8 @@ public static class Operations
         await process.WaitForExitAsync(); // Never interrupt the Windows checkpoint operation.
         if (process.ExitCode != 0)
             throw new InvalidOperationException("Restore point not verified. Check System Protection and Windows frequency limits.");
-        checkpoint = Stopwatch.GetTimestamp();
+        pointId=id;
+        if(!reuse)checkpoint = Stopwatch.GetTimestamp();
         token.ThrowIfCancellationRequested();
         return "OK";
     }
