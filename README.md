@@ -42,3 +42,5 @@ Windows x64, PowerShell 7, .NET SDK по [global.json](global.json), NuGet, Git 
 Проекты собираются в Release x64. Скрипт smoke открывает разделы и читает DLL без применения настроек. В artifacts/release появятся установщик, переносной ZIP, архив исходников HEAD и контрольные суммы. Сборка исходников из ZIP без Git поддерживает первые две команды. Для третьей нужен клон с коммитом.
 
 [ТЗ](docs/SPEC.md) · [Архитектура](docs/ARCHITECTURE.md) · [Интерфейс](docs/DESIGN.md) · [Решения](DECISIONS.md) · [Правила](AGENTS.md)
+
+[Предпросмотр настроек WinUI](docs/preview-settings.jpg) · [Проверка установки в изоляции](https://github.com/qmisoff-droid/qmis-nova/actions/runs/52497783193)
