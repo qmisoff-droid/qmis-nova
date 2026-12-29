@@ -1,0 +1,184 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Microsoft.UI.Xaml.Automation;
+using NovaOS.Infrastructure;
+using Windows.Storage.Pickers;
+using System.Runtime.InteropServices;
+using System.Diagnostics;
+
+namespace NovaOS.App;
+
+public sealed partial class MainWindow
+{
+    private readonly LocalMonitor monitor=new();
+    private readonly Queue<(long Time,double? Cpu,double? Ram)> samples=new();
+    private bool polling;
+    private TextBlock usage=null!, hardware=null!, disks=null!, network=null!;
+    private Canvas graph=null!;
+    private string Missing=>T("Нет данных","Unavailable");
+    private FrameworkElement Dashboard()
+    {
+        var s=Stack(16);
+        var top=Stack(8);
+        top.Children.Add(Label(Environment.MachineName,22,true));
+        top.Children.Add(Label(RuntimeInformation.OSDescription+"   ·   "+T("Время работы","Uptime")+" "+TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm"),14,false,true));
+        top.Children.Add(ActionButton(T("Открыть мастер настройки","Start setup"),()=>Go(1),true));
+        s.Children.Add(Card(top));
+        var perf=Stack(10);
+        usage=Label(T("Сбор показателей…","Sampling…"),17,true);
+        perf.Children.Add(usage);
+        graph=new Canvas{Height=95,HorizontalAlignment=HorizontalAlignment.Stretch};
+        graph.SizeChanged+=(_,_)=>Draw();
+        perf.Children.Add(graph);
+        perf.Children.Add(Label(T("60 с   ·   CPU — цветная линия   /   RAM — серая","60 s   ·   CPU — accent   /   RAM — grey"),12,false,true));
+        network=Label("");
+        perf.Children.Add(network);
+        s.Children.Add(Card(perf));
+        var grid=new Grid{ColumnSpacing=16,RowSpacing=16};
+        grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
+        hardware=Label(Missing); disks=Label(Missing);
+        var left=Card(hardware);var right=Card(disks);
+        grid.Children.Add(left);grid.Children.Add(right);
+        void Layout(){
+            bool wide=grid.ActualWidth>=640;
+            Grid.SetColumnSpan(left,wide?1:2);Grid.SetColumnSpan(right,wide?1:2);
+            Grid.SetColumn(right,wide?1:0);Grid.SetRow(right,wide?0:1);
+        }
+        grid.SizeChanged+=(_,_)=>Layout();Layout();s.Children.Add(grid);
+        s.Children.Add(ActionButton(T("Диагностика оборудования","Hardware diagnostics"),()=>Go(4)));
+        if(!smoke){timer.Start();_=UpdateMonitor();}
+        return s;
+    }
+    private void Draw()
+    {
+        graph.Children.Clear();
+        var now=Environment.TickCount64;
+        for(int i=0;i<2;i++){
+            Polyline? line=null;long previous=0;
+            foreach(var p in samples){
+                if(now-p.Time>60000)continue;
+                double? v=i==0?p.Cpu:p.Ram;
+                if(v is null){line=null;continue;}
+                if(line==null || p.Time-previous>5000){
+                    line=new Polyline{Stroke=i==0?Accent:new SolidColorBrush(Microsoft.UI.Colors.Gray),StrokeThickness=2,Points=new PointCollection()};
+                    graph.Children.Add(line);
+                }
+                line.Points.Add(new Windows.Foundation.Point(graph.ActualWidth*(1-(now-p.Time)/60000d),93-.91*v.Value));
+                previous=p.Time;
+            }
+        }
+    }
+    private async Task UpdateMonitor()
+    {
+        if(polling||closed||page!=0)return;
+        polling=true;
+        try{
+            var m=await Task.Run(monitor.Read);
+            if(closed||page!=0)return;
+            long now=Environment.TickCount64;
+            samples.Enqueue((now,m.Cpu,m.Memory));
+            while(samples.Count>0 && now-samples.Peek().Time>60000)samples.Dequeue();
+            string Percent(double? v)=>v.HasValue?$"{v:F0}%":Missing;
+            usage.Text="CPU   "+Percent(m.Cpu)+"       RAM   "+Percent(m.Memory)+(m.Total>0?$"   ·   {(m.Total-m.Available)/1073741824d:F1} / {m.Total/1073741824d:F1} GiB":"");
+            network.Text=T("Сеть · приём + передача   ","Network · down + up   ")+(m.BytesPerSecond is long rate?$"{rate/1024d:N0} KiB/s":Missing);
+            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Температура, загрузка GPU и VRAM недоступны","Temperature, GPU load and VRAM unavailable");
+            disks.Text=T("Свободно на дисках","Free disk space")+"\n"+(m.Drives.Count==0?Missing:string.Join("\n",m.Drives.Select(d=>$"{d.Name}   {d.Free/1073741824d:F1} / {d.Size/1073741824d:F1} GiB   ({100d*d.Free/d.Size:F0}%)")));
+            Draw();
+        }catch(Exception e){if(!closed&&page==0){usage.Text=Missing+" · "+e.GetType().Name;hardware.Text=disks.Text=network.Text=Missing;graph.Children.Clear();}}
+        finally{polling=false;}
+    }
+    private string report="";
+    private CancellationTokenSource? inspection;
+    private FrameworkElement Diagnostics()
+    {
+        var s=Stack();
+        var check=Stack(10);
+        check.Children.Add(Label(ViewModel.Heading,18,true));
+        check.Children.Add(Label(ViewModel.Description,14,false,true));
+        var result=Label(ViewModel.Status);
+        AutomationProperties.SetLiveSetting(result,Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        check.Children.Add(result);
+        var run=ActionButton(ViewModel.CheckLabel,()=>{},true);run.Command=ViewModel.CheckCommand;
+        var stop=ActionButton(ViewModel.CancelLabel,()=>{});stop.Command=ViewModel.CancelCommand;
+        result.SetBinding(TextBlock.TextProperty,new Microsoft.UI.Xaml.Data.Binding{Source=ViewModel,Path=new PropertyPath("Status"),Mode=Microsoft.UI.Xaml.Data.BindingMode.OneWay});
+        check.Children.Add(run);check.Children.Add(stop);s.Children.Add(Card(check));
+        var info=Stack();
+        info.Children.Add(Label(T("Диски, драйверы и Windows","Drives, drivers and Windows"),18,true));
+        info.Children.Add(Label(T("Состояние физических дисков, ошибки устройств, статус лицензии и последние установленные исправления. Отсутствие записей не гарантирует исправность.","Physical disk health, device errors, license status and recent hotfixes. Missing entries do not imply a healthy system.")));
+        var output=Label(report);output.IsTextSelectionEnabled=true;
+        info.Children.Add(ActionButton(T("Собрать отчёт","Run inspection"),async ()=>{
+            if(inspection!=null)return;
+            inspection=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            output.Text=T("Получаем данные…","Reading…");
+            try{
+                var details=await Task.Run(()=>Inspection.Query(true,inspection.Token));
+                report=DateTimeOffset.Now.ToString("u")+"\n"+RuntimeInformation.OSDescription+"\n"+ViewModel.Status+"\n"+(details.Length==0?Missing:details);
+                Notify(T("Отчёт собран","Report collected"));
+            }catch(Exception ex){report=ex is OperationCanceledException?T("Отмена или тайм-аут","Cancelled or timed out"):Missing+" · "+ex.GetType().Name;}
+            finally{inspection.Dispose();inspection=null;if(!closed&&page==4)RefreshPage();}
+        },true));
+         info.Children.Add(ActionButton(ViewModel.CancelLabel,()=>inspection?.Cancel()));
+        info.Children.Add(output);
+        info.Children.Add(ActionButton(T("Экспорт в TXT","Export TXT"),async ()=>{
+            if(report.Length==0){Notify(T("Сначала соберите отчёт","Run inspection first"));return;}
+            try{
+                var picker=new FileSavePicker{SuggestedFileName="NOVA-report"};
+                picker.FileTypeChoices.Add("Text",new List<string>{".txt"});
+                WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
+                var file=await picker.PickSaveFileAsync();
+                if(file!=null){await Windows.Storage.FileIO.WriteTextAsync(file,report);Notify(T("Сохранено","Saved"));}
+            }catch{Notify(T("Не удалось сохранить отчёт","Could not save report"));}
+        }));
+        info.Children.Add(ActionButton(T("Проверить системные файлы (SFC)","Verify system files (SFC)"),async ()=>{
+            if(!await Confirm("SFC /verifyonly",T("Требуется UAC. Проверка без исправления. Результат появится в консоли Windows и журнале CBS.","Requires UAC. Verification only. See Windows console and CBS log.")))return;
+            try{
+                using var process=Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory,"sfc.exe")){
+                    UseShellExecute=true,Verb="runas",WorkingDirectory=Environment.SystemDirectory,ArgumentList={"/verifyonly"}});
+                if(process==null)throw new IOException();
+                await process.WaitForExitAsync();
+                report+="\nSFC /verifyonly · "+process.ExitCode+" · %windir%\\Logs\\CBS\\CBS.log";
+                Notify(T("SFC завершена. Проверьте CBS.log","SFC ended. Review CBS.log"));
+                if(!closed&&page==4)RefreshPage();
+            }catch{Notify(T("SFC недоступна или UAC отклонён","SFC unavailable or UAC denied"));}
+        }));
+        s.Children.Add(Card(info));
+        s.Children.Add(ActionButton(T("Проверить обновления в Windows","Open Windows Update"),async ()=>{try{if(!await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:windowsupdate")))Notify(Missing);}catch{Notify(Missing);}}));
+        s.Children.Add(ActionButton(T("Восстановление","Recovery"),()=>Go(5)));
+        return s;
+    }
+    private FrameworkElement Recovery()
+    {
+        var s=Stack();
+        s.Children.Add(Label(T("Защита системы","System protection"),18,true));
+        s.Children.Add(Label(T("Точка восстановления требует прав администратора и включённой защиты системы. Она не заменяет резервные копии личных файлов.","A restore point requires elevation and System Protection. Back up personal files separately.")));
+        s.Children.Add(ActionButton(T("Создать точку восстановления","Create restore point"),async ()=>{
+            if(!await Confirm(T("Точка восстановления","Restore point"),T("Разрешить Windows создать точку восстановления?","Allow Windows to create a restore point?")))return;
+            try{await Operations.RestorePoint(lifetime.Token);Notify(T("Точка восстановления подтверждена","Restore point confirmed"));}
+            catch(Exception e){Notify(T("Операция недоступна","Operation unavailable")+" · "+e.Message);}
+        },true));
+        void Utility(string caption,string filename){
+            s.Children.Add(ActionButton(caption,async ()=>{
+                if(!await Confirm(caption,T("Откроется системное окно. Проверьте последствия перед подтверждением изменений.","Windows will open. Review the effects before confirming any changes.")))return;
+                try{Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory,filename)){UseShellExecute=true,WorkingDirectory=Environment.SystemDirectory});}
+                catch{Notify(Missing);}
+            }));
+        }
+        Utility(T("Защита системы Windows","Windows System Protection"),"SystemPropertiesProtection.exe");
+        Utility(T("Открыть мастер восстановления","Open System Restore"),"rstrui.exe");
+        s.Children.Add(Label(T("Журнал изменений","Change log"),18,true));
+        try{var log=Operations.History();s.Children.Add(Label(string.IsNullOrWhiteSpace(log)?T("Нет записей","No entries"):log));}catch{ s.Children.Add(Label(Missing)); }
+        s.Children.Add(ActionButton(T("Перейти к откату настроек","Review and undo settings"),()=>Go(2)));
+        return Card(s);
+    }
+    private FrameworkElement Benchmarks()
+    {
+        var s=Stack();
+        foreach(var device in new[]{"CPU","GPU","RAM",T("Накопители","Storage")}){
+            var box=Stack(6);box.Children.Add(Label(device,18,true));box.Children.Add(Label("Coming Soon",14,false,true));s.Children.Add(Card(box));
+        }
+        return s;
+    }
+}
