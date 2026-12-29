@@ -14,7 +14,16 @@ public sealed partial class MainWindow
 {
     private readonly LocalMonitor monitor=new();
     private readonly Queue<(long Time,double? Cpu,double? Ram)> samples=new();
-    private bool polling;
+    private bool polling, lowSpaceNotified;
+    private TextBlock uptime=null!, health=null!;
+    private bool advanced;
+    private string UptimeText()=>RuntimeInformation.OSDescription+"   ·   "+T("Время работы","Uptime")+" "+TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm");
+    private GpuCounters? gpu;
+    private (double? Busy,double? Dedicated) ReadGpu()
+    {
+        try { return (gpu??=new GpuCounters()).Read(); }
+        catch(Exception ex) when(ex is DllNotFoundException or EntryPointNotFoundException or UnauthorizedAccessException){return default;}
+    }
     private TextBlock usage=null!, hardware=null!, disks=null!, network=null!;
     private Canvas graph=null!;
     private string Missing=>T("Нет данных","Unavailable");
@@ -23,7 +32,10 @@ public sealed partial class MainWindow
         var s=Stack(16);
         var top=Stack(8);
         top.Children.Add(Label(Environment.MachineName,22,true));
-        top.Children.Add(Label(RuntimeInformation.OSDescription+"   ·   "+T("Время работы","Uptime")+" "+TimeSpan.FromMilliseconds(Environment.TickCount64).ToString(@"d\.hh\:mm"),14,false,true));
+        uptime=Label(UptimeText(),14,false,true);
+        top.Children.Add(uptime);
+        health=Label(T("Свободное место · ожидаем данные","Disk space · waiting for samples"));
+        top.Children.Add(health);
         top.Children.Add(ActionButton(T("Открыть мастер настройки","Start setup"),()=>Go(1),true));
         s.Children.Add(Card(top));
         var perf=Stack(10);
@@ -36,6 +48,10 @@ public sealed partial class MainWindow
         network=Label("");
         perf.Children.Add(network);
         s.Children.Add(Card(perf));
+        var mode=new ToggleSwitch{Header=T("Расширенные сведения","Advanced details"),IsOn=advanced,
+            OnContent=T("Вкл.","On"),OffContent=T("Выкл.","Off")};
+        mode.Toggled+=(_,_)=>{advanced=mode.IsOn;SaveAppearance();_=UpdateMonitor();};
+        s.Children.Add(mode);
         var grid=new Grid{ColumnSpacing=16,RowSpacing=16};
         grid.ColumnDefinitions.Add(new ColumnDefinition());grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});grid.RowDefinitions.Add(new RowDefinition{Height=GridLength.Auto});
@@ -76,7 +92,7 @@ public sealed partial class MainWindow
         if(polling||closed||page!=0)return;
         polling=true;
         try{
-            var m=await Task.Run(monitor.Read);
+            var (m,g)=await Task.Run(()=>(monitor.Read(),ReadGpu()));
             if(closed||page!=0)return;
             long now=Environment.TickCount64;
             samples.Enqueue((now,m.Cpu,m.Memory));
@@ -84,11 +100,18 @@ public sealed partial class MainWindow
             string Percent(double? v)=>v.HasValue?$"{v:F0}%":Missing;
             usage.Text="CPU   "+Percent(m.Cpu)+"       RAM   "+Percent(m.Memory)+(m.Total>0?$"   ·   {(m.Total-m.Available)/1073741824d:F1} / {m.Total/1073741824d:F1} GiB":"");
             network.Text=T("Сеть · приём + передача   ","Network · down + up   ")+(m.BytesPerSecond is long rate?$"{rate/1024d:N0} KiB/s":Missing);
-            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Температура, загрузка GPU и VRAM недоступны","Temperature, GPU load and VRAM unavailable");
+            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Занятость GPU (макс. движок)   ","GPU busiest engine   ")+Percent(g.Busy)+"\nVRAM · Σ   "+(g.Dedicated is double used?$"{used/1048576d:N0} MiB":Missing)+"\n"+T("Температура CPU недоступна","CPU temperature unavailable");
             disks.Text=T("Свободно на дисках","Free disk space")+"\n"+(m.Drives.Count==0?Missing:string.Join("\n",m.Drives.Select(d=>$"{d.Name}   {d.Free/1073741824d:F1} / {d.Size/1073741824d:F1} GiB   ({100d*d.Free/d.Size:F0}%)")));
+            uptime.Text=UptimeText();
+            if(!advanced)hardware.Text=$"CPU   {m.Processor??Missing}\nGPU   {m.Graphics??Missing}\n"+T("Занятость движка GPU   ","GPU busiest engine   ")+Percent(g.Busy);
+            var low=m.Drives.Where(d=>d.Free < .1*d.Size).Select(d=>d.Name).ToArray();
+            health.Text=low.Length>0?T("Меньше 10% свободного места на ","Less than 10% free on ")+string.Join(", ",low)
+                :m.Drives.Count==0?T("Диски · нет данных","Drives · unavailable"):T("На доступных томах свободно не менее 10%","At least 10% free on reported volumes");
+            if(low.Length>0 && !lowSpaceNotified){Notify(health.Text);lowSpaceNotified=true;}
+            if(low.Length==0)lowSpaceNotified=false;
             Draw();
-        }catch(Exception e){if(!closed&&page==0){usage.Text=Missing+" · "+e.GetType().Name;hardware.Text=disks.Text=network.Text=Missing;graph.Children.Clear();}}
-        finally{polling=false;}
+        }catch(Exception e){if(!closed&&page==0){usage.Text=Missing+" · "+e.GetType().Name;health.Text=hardware.Text=disks.Text=network.Text=Missing;graph.Children.Clear();}}
+        finally{polling=false;if(closed)gpu?.Dispose();}
     }
     private string report="";
     private CancellationTokenSource? inspection;

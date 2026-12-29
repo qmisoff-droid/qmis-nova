@@ -39,9 +39,9 @@ public sealed partial class MainWindow : Window
             Directory.CreateDirectory(DataFolder);
             var file=Path.Combine(DataFolder,"appearance.json");
             if (!smoke && File.Exists(file) && JsonSerializer.Deserialize<int[]>(File.ReadAllText(file)) is
-                [>=0 and <=2, >=0 and <=3, >=0 and <=2, 0 or 1] a)
+                [>=0 and <=2, >=0 and <=3, >=0 and <=2, 0 or 1, ..] a)
             {
-                themeIndex=a[0]; accentIndex=a[1]; material=a[2];
+                advanced=a.Length>4 && a[4]==1;themeIndex=a[0]; accentIndex=a[1]; material=a[2];
                 if(ru!=(a[3]==1)){ViewModel.LanguageCommand.Execute(null);ru=!ru;}
             }
         } catch { Notify(T("Не удалось загрузить настройки","Settings unavailable")); }
@@ -49,7 +49,7 @@ public sealed partial class MainWindow : Window
             if(!rebuilding && e.SelectedItem is NavigationViewItem { Tag: int n } && n!=page) Go(n);
         };
         timer.Tick+=async (_,_)=>await UpdateMonitor();
-        Closed+=(_,_)=>{closed=true;timer.Stop();lifetime.Cancel();CancelWorkflows();};
+        Closed+=(_,_)=>{closed=true;timer.Stop();if(!polling)gpu?.Dispose();lifetime.Cancel();CancelWorkflows();};
         ApplyAppearance();
         BuildMenu();
     }
@@ -135,6 +135,12 @@ public sealed partial class MainWindow : Window
             return await d.ShowAsync()==ContentDialogResult.Primary;
         }catch{return false;}finally{dialogOpen=false;}
     }
+    private void SaveAppearance()
+    {
+        if(smoke)return;
+        try{File.WriteAllText(Path.Combine(DataFolder,"appearance.json"),JsonSerializer.Serialize(new[]{themeIndex,accentIndex,material,ru?1:0,advanced?1:0}));}
+        catch{Notify(T("Не удалось сохранить настройки","Cannot save preferences"));}
+    }
     private FrameworkElement SettingsPage()
     {
         var s=Stack();
@@ -143,8 +149,7 @@ public sealed partial class MainWindow : Window
             box.SelectionChanged+=(_,_)=>{
                 if(box.SelectedIndex<0 || box.SelectedIndex==selected)return;
                 change(box.SelectedIndex);
-                try{File.WriteAllText(Path.Combine(DataFolder,"appearance.json"),JsonSerializer.Serialize(new[]{themeIndex,accentIndex,material,ru?1:0}));}
-                catch{Notify(T("Не удалось сохранить настройки","Cannot save preferences"));}
+                SaveAppearance();
                 ApplyAppearance();BuildMenu();
             };
             s.Children.Add(box);
@@ -163,6 +168,11 @@ public sealed partial class MainWindow : Window
         App.TraceStartup("root loaded");
         try{
             for(int i=1;i<=8;i++){Go(i%8);await Task.Delay(60);App.TraceStartup("page "+page);}
+            await UpdateMonitor();
+            await Task.Delay(350);
+            await UpdateMonitor();
+            if(samples.Count<2)throw new InvalidOperationException("Monitor did not return samples.");
+            App.TraceStartup("read-only monitor sampled");
             await ViewModel.CheckCommand.ExecuteAsync(null);
             if(ViewModel.State==CheckState.Passed){App.TraceStartup("verified");Environment.ExitCode=0;}
         }finally{Close();}
