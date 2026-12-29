@@ -1,3 +1,4 @@
+using NovaOS.Presentation;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
@@ -11,7 +12,8 @@ public sealed partial class MainWindow
     private sealed class Plan
     {
         public Plan() { }
-        public int Step { get; set; }
+        public int Step { get; set; } = -1;
+        public bool[] Selected { get; set; } = [true,true,true,true,true];
         public int Profile { get; set; }
         public bool[] Reviewed { get; set; } = new bool[5];
         public List<string> Packages { get; set; } = [];
@@ -35,9 +37,10 @@ public sealed partial class MainWindow
                 {
                     if (new FileInfo(PlanPath).Length > 262144) throw new InvalidDataException();
                     var state = JsonSerializer.Deserialize<Plan>(File.ReadAllText(PlanPath));
-                    if (state is not { Step: >= 0 and <= 5, Profile: >= 0 and <= 2,
+                    if (state is not { Selected.Length: 5, Step: >= -1 and <= 5, Profile: >= 0 and <= 2,
                         Reviewed.Length: 5, Packages: not null, Results: not null })
                         throw new InvalidDataException();
+                    if(state.Step is >=0 and <5 && !state.Selected[state.Step])state.Step=-1;
                     state.Packages = Operations.Ids.Where(id => state.Packages.Contains(id)).ToList();
                     return _flowPlan = state;
                 }
@@ -166,8 +169,39 @@ public sealed partial class MainWindow
             T("Питание, автозагрузка и игры","Power, startup and games"), T("Итоговый отчёт","Summary")];
         var content = Stack();
         panel.Children.Add(Card(content,true));
-        content.Children.Add(Label($"{step+1} / 6    {titles[step]}", 20, true));
-        var progress = new ProgressBar { Maximum = 6, Value = step + 1 };
+        if(step==-1){
+            content.Children.Add(Label(T("План настройки","Setup plan"),22,true));
+            content.Children.Add(Label(T("Выберите шаги. NOVA сохраняет выбор автоматически. Каждое изменение требует отдельного подтверждения.",
+                "Choose steps. NOVA saves your selection automatically. Each change needs separate confirmation.")));
+            var preview=Label("");
+            var start=ActionButton(T("Начать по плану","Start plan"),()=>NavigateStep(WizardRoute.Move(state.Selected,-1,1)),true);
+            void UpdatePreview(){
+                var rows=Enumerable.Range(0,5).Where(i=>state.Selected[i]).Select(i=>titles[i]).ToList();
+                start.IsEnabled=rows.Count>0;
+                if(state.Selected[2])rows.Add(QueueSummary());
+                if(state.Selected[3] || state.Selected[4])rows.Add(ProfilePreview());
+                preview.Text=rows.Count==0?T("Выберите хотя бы один шаг","Choose at least one step"):string.Join("\n",rows);
+            }
+            foreach(int i in Enumerable.Range(0,5)){
+                var choice=new CheckBox{Content=titles[i],IsChecked=state.Selected[i]};
+                choice.Click+=(_,_)=>{
+                    state.Selected[i]=choice.IsChecked==true;
+                    if(!state.Selected[i])state.Reviewed[i]=false;
+                    SavePlan();
+                    UpdatePreview();
+                };
+                content.Children.Add(choice);
+            }
+            UpdatePreview();
+            content.Children.Add(start);
+            content.Children.Add(Label(T("Предпросмотр","Preview"),17,true));
+            content.Children.Add(preview);
+            return panel;
+        }
+        int total=state.Selected.Count(x=>x)+1;
+        int position=state.Selected.Take(step).Count(x=>x)+1;
+        content.Children.Add(Label($"{position} / {total}    {titles[step]}", 20, true));
+        var progress = new ProgressBar { Maximum = total, Value = position };
         AutomationProperties.SetName(progress, titles[step]);
         content.Children.Add(progress);
         content.Children.Add(Label(T("Переход между шагами ничего не применяет. Действия в параметрах Windows выполняются вручную и не отслеживаются.",
@@ -200,17 +234,31 @@ public sealed partial class MainWindow
                 break;
             default:
                 for (int i = 0; i < 5; i++)
-                    content.Children.Add(Label(titles[i] + (state.Reviewed[i] ? T(" · просмотрено", " · reviewed") : T(" · пропущено", " · skipped"))));
-                content.Children.Add(Label(T("План установки","Installation plan"), 16, true));
-                content.Children.Add(Label(QueueSummary()));
-                content.Children.Add(Label(ProfilePreview()));
+                    content.Children.Add(Label(titles[i] + (!state.Selected[i] ? T(" · исключено"," · excluded") : state.Reviewed[i] ? T(" · просмотрено", " · reviewed") : T(" · пропущено", " · skipped"))));
+                if(state.Selected[2])content.Children.Add(Label(QueueSummary()));
+                if(state.Selected[3] || state.Selected[4])content.Children.Add(Label(ProfilePreview()));
                 content.Children.Add(Label(T("Последние операции NOVA","Recent NOVA operations"), 16, true));
                 var report = Label(state.Results.Count > 0 ? string.Join("\n",state.Results) : T("Записей нет","No entries"));
                 report.IsTextSelectionEnabled = true;
                 content.Children.Add(report);
                 break;
         }
-        if(step is 0 or 1) panel.Children.Add(WindowsStatus());
+        if(step is 0 or 1){
+            content.Children.Add(ActionButton(T("Проверить локально и записать результат","Run local check and record result"),async ()=>{
+                if(smoke || checkingWindows)return;
+                await RunFlow(titles[step], async token=>{
+                    var result=await Task.Run(()=>WindowsSnapshot.Read(token));
+                    token.ThrowIfCancellationRequested();
+                    snapshot=result;
+                    snapshotTime=DateTime.Now;
+                    string Count(int? n)=>n?.ToString()??Missing;
+                    FlowResult(titles[step]+" · "+(step==0
+                        ? T("Кэш обновлений","Cached updates")+" "+Count(result.Updates)+" · "+T("драйверы","drivers")+" "+Count(result.Drivers)+" · "+T("ошибки устройств","device errors")+" "+Count(result.Devices)
+                        : result.Licensed switch{true=>T("Активирована","Activated"),false=>T("Активация не подтверждена","Activation not confirmed"),_=>Missing}));
+                });
+            },true));
+            content.Children.Add(Label(SnapshotText()));
+        }
         if (step < 5)
         {
             var reviewed = new CheckBox { Content = T("Шаг просмотрен", "Step reviewed"), IsChecked = state.Reviewed[step] };
@@ -221,13 +269,15 @@ public sealed partial class MainWindow
         var buttons = new Grid { ColumnSpacing = 8 };
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        var back = ActionButton(T("Назад", "Back"), () => NavigateStep(step-1));
-        back.IsEnabled = step > 0;
-        var next = ActionButton(step == 5 ? T("К началу", "First step") : T("Далее","Next"), () => NavigateStep((step+1)%6), true);
+        var back = ActionButton(T("Назад", "Back"), () => NavigateStep(WizardRoute.Move(state.Selected,step,-1)));
+        back.IsEnabled = _flowJob==null;
+        var next = ActionButton(step == 5 ? T("К плану", "Plan") : T("Далее","Next"), () => NavigateStep(step==5?-1:WizardRoute.Move(state.Selected,step,1)), true);
+        next.IsEnabled=_flowJob==null;
         Grid.SetColumn(next,1);
         buttons.Children.Add(back);
         buttons.Children.Add(next);
         panel.Children.Add(buttons);
+        if(step<5 && _flowJob==null)panel.Children.Add(ActionButton(T("Изменить план","Edit plan"),()=>NavigateStep(-1)));
         return panel;
     }
 
