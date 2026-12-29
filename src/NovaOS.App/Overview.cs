@@ -39,7 +39,12 @@ public sealed partial class MainWindow
             +"\n"+T("Устройства с ошибками","Devices reporting errors")+"   "+Count(x.Devices)
             +"\n"+T("Лицензия Windows","Windows license")+"   "+(x.Licensed switch{true=>T("Активирована","Activated"),false=>T("Активация не подтверждена","Activation not confirmed"),_=>Missing})
             +"\n"+(string.IsNullOrWhiteSpace(x.Storage)?T("Состояние дисков недоступно","Drive health unavailable"):x.Storage)
-            +"\nCPU · "+(x.Temperature is double c?$"{c:F1} °C (LibreHardwareMonitor)":T("Датчик температуры недоступен","Temperature sensor unavailable"));
+            +"\nLibreHardwareMonitor · "+(x.SensorState switch{
+                "Missing"=>T("Провайдер WMI не обнаружен","WMI provider not found"),
+                "Denied"=>T("Нет доступа к датчикам","Sensor access denied"),
+                "Ready"=>"CPU "+Temp(x.Temperature)+"   /   GPU "+Temp(x.GpuTemperature),
+                _=>T("Ошибка чтения датчиков","Sensor read error")});
+        string Temp(double? v)=>v is double c?$"{c:F1} °C":T("нет подходящего датчика","no matching sensor");
     }
     private FrameworkElement WindowsStatus()
     {
@@ -168,10 +173,18 @@ public sealed partial class MainWindow
             }
             SetGauge(cpuGauge,m.Cpu); SetGauge(ramGauge,m.Memory);
             usage.Text="CPU   "+Percent(m.Cpu)+"       RAM   "+Percent(m.Memory)+(m.Total>0?$"   ·   {(m.Total-m.Available)/1073741824d:F1} / {m.Total/1073741824d:F1} GiB":"");
-            network.Text=T("Сеть · приём + передача   ","Network · down + up   ")+(m.BytesPerSecond is long rate?$"{rate/1024d:N0} KiB/s":Missing);
+            network.Text=T("Сеть","Network")+"   ·   "+(m.Rates is { } rate
+                ? $"↓ {rate.Rx/1024:N1} KiB/s    ↑ {rate.Tx/1024:N1} KiB/s    ·    "+T("Интерфейсы","Interfaces")+$" {m.Interfaces}"
+                :m.LinkState switch{
+                    "Offline"=>T("Нет активных интерфейсов","No active interfaces"),
+                    "Sampling"=>T("Ожидаем второй отсчёт","Waiting for second sample"),
+                    "Denied"=>T("Недостаточно прав","Access denied"),_=>Missing});
             hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Занятость GPU (макс. движок)   ","GPU busiest engine   ")+Percent(g.Busy)+"\nVRAM · Σ   "+(g.Dedicated is double used?$"{used/1048576d:N0} MiB":Missing)+"\n"+T("Температура CPU — в состоянии Windows","CPU temperature in Windows status");
             disks.Text=T("Свободно на дисках","Free disk space")+"\n"+(m.Drives.Count==0?Missing:string.Join("\n",m.Drives.Select(d=>$"{d.Name}   {d.Free/1073741824d:F1} / {d.Size/1073741824d:F1} GiB   ({100d*d.Free/d.Size:F0}%)")));
             uptime.Text=UptimeText();
+            if(advanced && (g.Busy==null || g.Dedicated==null))
+                hardware.Text+="\n"+T("PDH · нет отсчётов для ","PDH · no readings for ")+
+                    string.Join(", ",new[]{g.Busy==null?"GPU Engine":null,g.Dedicated==null?"GPU Adapter Memory":null}.Where(x=>x!=null));
             if(!advanced)hardware.Text=$"CPU   {m.Processor??Missing}\nGPU   {m.Graphics??Missing}\n"+T("Занятость движка GPU   ","GPU busiest engine   ")+Percent(g.Busy);
             var low=m.Drives.Where(d=>d.Free < .1*d.Size).Select(d=>d.Name).ToArray();
             health.Text=low.Length>0?T("Меньше 10% свободного места на ","Less than 10% free on ")+string.Join(", ",low)

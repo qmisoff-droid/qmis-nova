@@ -26,7 +26,7 @@ public static class Inspection
     {
         const string query = """
             $ErrorActionPreference='Stop'
-            $r=@{Updates=$null;Drivers=$null;Devices=$null;Licensed=$null;Storage=$null;Temperature=$null}
+            $r=@{Updates=$null;Drivers=$null;Devices=$null;Licensed=$null;Storage=$null;Temperature=$null;SensorState="Missing";GpuTemperature=$null}
             try {
               $s=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
               $s.Online=$false
@@ -47,11 +47,22 @@ public static class Inspection
               $r.Storage=(Get-PhysicalDisk | ForEach-Object { "$($_.FriendlyName) · $($_.MediaType) · $($_.HealthStatus)" }) -join [Environment]::NewLine
             } catch {}
             try {
-              $v=Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Temperature'" |
+              $all=@(Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Temperature'")
+              $v=$all |
                  Where-Object { $_.Name -in @('CPU Package','CPU Core (Tctl/Tdie)','CPU (Tctl/Tdie)') -and $null -ne $_.Value } |
                  Select-Object -First 1
+              $r.SensorState='Ready'
               if ($v) { $r.Temperature=[double]$v.Value }
-            } catch {}
+              $g=$all | Where-Object { $_.Name -eq 'GPU Core' -and $null -ne $_.Value } | Select-Object -First 1
+              if ($g) { $r.GpuTemperature=[double]$g.Value }
+            } catch {
+              $r.SensorState=switch ([string]$_.Exception.StatusCode) {
+                'AccessDenied' {'Denied'}
+                'InvalidNamespace' {'Missing'}
+                'InvalidClass' {'Missing'}
+                default {'Error'}
+              }
+            }
             $r | ConvertTo-Json -Compress
             """;
         return Execute(query,token);

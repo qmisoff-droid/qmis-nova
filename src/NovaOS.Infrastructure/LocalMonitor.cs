@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace NovaOS.Infrastructure;
 
 public sealed record Sample(double? Cpu, double? Memory, ulong Total, ulong Available,
-    long? BytesPerSecond, string? Processor, string? Board, string? Bios, string? Graphics,
+    (double Rx,double Tx)? Rates,string LinkState,int Interfaces, string? Processor, string? Board, string? Bios, string? Graphics,
     string? Frequency, IReadOnlyList<(string Name, long Free, long Size)> Drives);
 
 [SupportedOSPlatform("windows")]
@@ -25,7 +25,7 @@ public sealed class LocalMonitor
     private static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
 
     private (ulong Idle, ulong Total)? _cpu;
-    private (long Bytes, long Time)? _net;
+    private readonly LinkRates _net=new();
 
     public Sample Read()
     {
@@ -39,19 +39,20 @@ public sealed class LocalMonitor
         }
         var ram = new MemoryStatus { Size = (uint)Marshal.SizeOf<MemoryStatus>() };
         bool valid = GlobalMemoryStatusEx(ref ram) && ram.Total > 0;
-        long? rate = null;
-        try
-        {
-            var links = NetworkInterface.GetAllNetworkInterfaces().Where(n =>
-                n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                .Select(n => n.GetIPStatistics()).ToArray();
-            long bytes = links.Sum(n => n.BytesReceived + n.BytesSent);
-            long now = Environment.TickCount64;
-            if (links.Length > 0 && _net is { } last && now > last.Time && bytes >= last.Bytes)
-                rate = (long)((bytes - last.Bytes) * 1000d / (now - last.Time));
-            _net = links.Length == 0 ? null : (bytes, now);
+        (double Rx,double Tx)? rates=null;
+        int count=0;
+        string linkState;
+        try{
+            var links=NetworkInterface.GetAllNetworkInterfaces().Where(n=>
+                n.OperationalStatus==OperationalStatus.Up && n.NetworkInterfaceType!=NetworkInterfaceType.Loopback)
+                .ToDictionary(n=>n.Id,n=>{var stats=n.GetIPStatistics();return (stats.BytesReceived,stats.BytesSent);});
+            count=links.Count;
+            rates=_net.Next(Environment.TickCount64,links);
+            linkState=count==0?"Offline":rates==null?"Sampling":"Ready";
+        }catch(Exception e) when(e is NetworkInformationException or UnauthorizedAccessException or NotSupportedException){
+            linkState=e is UnauthorizedAccessException?"Denied":"Unavailable";
+            _net.Next(Environment.TickCount64,new());
         }
-        catch (NetworkInformationException) { _net = null; }
 
         List<(string, long, long)> drives = [];
         foreach (var drive in DriveInfo.GetDrives())
@@ -66,7 +67,7 @@ public sealed class LocalMonitor
         const string processor = @"HARDWARE\DESCRIPTION\System\CentralProcessor\0";
         const string firmware = @"HARDWARE\DESCRIPTION\System\BIOS";
         return new(cpu, valid ? 100d * (ram.Total - ram.Free) / ram.Total : null, ram.Total, ram.Free,
-            rate, ReadValue(processor, "ProcessorNameString"), ReadValue(firmware, "BaseBoardProduct"),
+            rates, linkState, count, ReadValue(processor, "ProcessorNameString"), ReadValue(firmware, "BaseBoardProduct"),
             ReadValue(firmware, "BIOSVersion"),
             ReadValue(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}\0000", "DriverDesc"),
             ReadValue(processor, "~MHz"), drives);
