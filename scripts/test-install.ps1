@@ -17,7 +17,43 @@ $uninstall = Join-Path $destination 'unins000.exe'
 $program = Join-Path $destination 'NovaOS.App.exe'
 $link = Join-Path $destination 'Test Desktop\NOVA OS Toolkit.lnk'
 if (Test-Path -LiteralPath $destination) { throw 'Target must be empty' }
-$shell = New-Object -ComObject WScript.Shell
+# The WScript.Shell automation wrapper may lose Unicode paths. Read the actual .lnk via IShellLinkW.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+[ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IShellLinkW {
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, IntPtr find, uint flags);
+    void GetIDList(); void SetIDList(); void GetDescription(); void SetDescription();
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length);
+    void SetWorkingDirectory();
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int length);
+    void SetArguments(); void GetHotkey(); void SetHotkey(); void GetShowCmd(); void SetShowCmd();
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, out int index);
+}
+public static class NovaLink {
+    public static string[] Read(string filename) {
+        var obj=Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("00021401-0000-0000-C000-000000000046")));
+        try {
+            ((IPersistFile)obj).Load(filename,0);
+            var link=(IShellLinkW)obj;
+            var target=new StringBuilder(2048);
+            var folder=new StringBuilder(2048);
+            var icon=new StringBuilder(2048);
+            var args=new StringBuilder(2048);
+            int index;
+            link.GetPath(target,2048,IntPtr.Zero,0);
+            link.GetWorkingDirectory(folder,2048);
+            link.GetIconLocation(icon,2048,out index);
+            link.GetArguments(args,2048);
+            return new[]{target.ToString(),folder.ToString(),icon.ToString(),index.ToString(),args.ToString()};
+        } finally { Marshal.ReleaseComObject(obj); }
+    }
+}
+'@
+
 foreach ($mode in @('default','opt-out','reinstall')) {
 $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'
 if ($mode -eq 'opt-out') { $flags += ' /MERGETASKS="!desktopicon"' }
@@ -37,10 +73,13 @@ try {
     Write-Output "Installed files verified: $($files.Count)"
     if ((Test-Path -LiteralPath $link) -ne ($mode -ne 'opt-out')) { throw "Shortcut selection failed $mode" }
     if ($mode -ne 'opt-out') {
-        $shortcut = $shell.CreateShortcut($link)
-        if ($shortcut.TargetPath -ne $program -or $shortcut.WorkingDirectory.TrimEnd('\') -ne $destination -or
-            ($shortcut.IconLocation -split ',')[0].Trim('"') -ne (Join-Path $destination 'Assets\Nova.ico') -or $shortcut.Arguments) { throw "Invalid link $($shortcut.IconLocation)" }
-        Write-Output "Shortcut verified $mode $($shortcut.TargetPath)"
+        $target,$working,$icon,$index,$arguments = [NovaLink]::Read($link)
+        Write-Output "Shell link: $target | $working | $icon | $index"
+        if ($target -ne $program) { throw 'Target path mismatch' }
+        if ($working.TrimEnd('\') -ne $destination) { throw 'Working directory mismatch' }
+        if ($icon -ne (Join-Path $destination 'Assets\Nova.ico') -or $index -ne '0') { throw 'ICO mismatch' }
+        if ($arguments) { throw 'Unexpected arguments' }
+        Write-Output "Shortcut verified $mode $target"
     }
     & (Join-Path $PSScriptRoot 'smoke.ps1') -AppFolder $destination
 }

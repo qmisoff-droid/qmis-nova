@@ -31,6 +31,7 @@ public static class Operations
         ["ComboMotion"] = new("", "SPI_SETCOMBOBOXANIMATION", 1, 0),
         ["GameMode"] = new(@"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1, 0)
     };
+    public static int[] AvailablePlans()=>NativeSettings.AvailablePlans();
     public static int ActivePlan()=>NativeSettings.Read("PowerPlan");
     public static Task<string> SelectPlan(int plan,int expected,CancellationToken token)
     {

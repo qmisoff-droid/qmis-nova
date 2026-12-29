@@ -17,6 +17,21 @@ internal static class NativeSettings
         new("381b4222-f694-41f0-9685-ff5bb260df2e"),
         new("a1841308-3541-4fab-bc81-f71556f20b4a"),
         new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c")];
+    [DllImport("powrprof.dll")]
+    private static extern uint PowerEnumerate(nint root,nint scheme,nint subgroup,uint access,uint index,out Guid id,ref uint bytes);
+    internal static int[] AvailablePlans()
+    {
+        var result=new List<int>();
+        for(uint i=0;i<256;i++){
+            uint size=16;
+            uint error=PowerEnumerate(0,0,0,16,i,out Guid id,ref size);
+            if(error==259)break;
+            if(error!=0 || size!=16)throw new Win32Exception((int)error);
+            int plan=Array.IndexOf(Plans,id);
+            if(plan>=0)result.Add(plan);
+        }
+        return result.ToArray();
+    }
     private static uint Getter(string key)=>key switch{
         "MenuMotion"=>0x1002, "ComboMotion"=>0x1004, _=>throw new ArgumentOutOfRangeException(nameof(key))};
     internal static int Read(string key)

@@ -105,7 +105,7 @@ public sealed partial class MainWindow : Window
             4=>T("Локальная проверка и экспорт отчёта","Local checks and report export"),
             5=>T("Точки восстановления и история изменений","Restore points and change history"),
             6=>T("Тесты появятся в следующих версиях","Tests are planned for future releases"),
-            _=>"NOVA OS Toolkit   /   "+ViewModel.Version};
+            _=>T("Язык и внешний вид","Language and appearance")};
 
         try {
             Host.Content=page switch {
@@ -198,6 +198,7 @@ public sealed partial class MainWindow : Window
     private FrameworkElement SettingsPage()
     {
         var s=Stack();
+        var choices=new List<FrameworkElement>();
         void Choice(string name,string[] items,int selected,Action<int> change){
             var box=new ComboBox{Header=name,ItemsSource=items,SelectedIndex=selected,HorizontalAlignment=HorizontalAlignment.Stretch};
             box.SelectionChanged+=(_,_)=>{
@@ -206,12 +207,14 @@ public sealed partial class MainWindow : Window
                 SaveAppearance();
                 ApplyAppearance();BuildMenu();
             };
-            s.Children.Add(Card(box));
+            choices.Add(Card(box));
         }
         Choice(T("Язык","Language"),["English","Русский"],ru?1:0,i=>{ru=i==1;ViewModel.LanguageCommand.Execute(null);});
         Choice(T("Тема","Theme"),[T("Системная","System"),T("Светлая","Light"),T("Тёмная","Dark")],themeIndex,i=>themeIndex=i);
         Choice(T("Акцент интерфейса","Interface accent"),["Windows",T("Ирис","Iris"),T("Мята","Mint"),T("Роза","Rose")],accentIndex,i=>accentIndex=i);
         Choice(T("Материал окна","Window material"),["Mica","Acrylic",T("Сплошной фон","Solid")],material,i=>material=i);
+        s.Children.Add(Pair(choices[0],choices[1],580));
+        s.Children.Add(Pair(choices[2],choices[3],580));
         s.Children.Add(Label("NOVA OS Toolkit  ·  "+ViewModel.Version+"  ·  x64",13,false,true));
         return s;
     }
@@ -220,9 +223,13 @@ public sealed partial class MainWindow : Window
     {
         if(Environment.GetEnvironmentVariable("NOVA_PREVIEW")!="settings" || page!=7)return;
         try{
+            // RenderTargetBitmap omits compositor backdrops. Use the actual solid fallback for this capture.
+            var background=Root.Background;
+            Root.Background=new SolidColorBrush(Root.ActualTheme==ElementTheme.Dark ? Color.FromArgb(255,26,28,34) : Color.FromArgb(255,245,246,250));
             await Task.Delay(350);
             var image=new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
             await image.RenderAsync(Root,870,0);
+            Root.Background=background;
             var pixels=await image.GetPixelsAsync();
             using var stream=new Windows.Storage.Streams.InMemoryRandomAccessStream();
             var encoder=await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.JpegEncoderId,stream);

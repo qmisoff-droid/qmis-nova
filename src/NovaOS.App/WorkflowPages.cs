@@ -278,16 +278,21 @@ public sealed partial class MainWindow
         box.Children.Add(Label(T("Питание","Power"),19,true));
         string[] names=[T("Сбалансированная","Balanced"),T("Экономия энергии","Power saver"),T("Высокая производительность","High performance")];
         int current;
-        try{current=Operations.ActivePlan();}
+        int[] available;
+        try{
+            current=Operations.ActivePlan();
+            available=Operations.AvailablePlans();
+            if(available.Length<2 || !available.Contains(current))throw new NotSupportedException();
+        }
         catch{
-            box.Children.Add(Label(T("Текущая схема нестандартна или недоступна. Выберите её в Windows.","Custom or unavailable plan. Manage it in Windows.")));
+            box.Children.Add(Label(T("Нет доступной пары стандартных схем. Проверьте параметры Windows.","Two standard plans are required. Check Windows power settings.")));
             box.Children.Add(WindowsPage(T("Параметры питания","Power settings"),"ms-settings:powersleep"));
             return Card(box);
         }
         var detail=T("Активная схема Windows. Экономия может снизить скорость, высокая производительность увеличивает нагрев и расход батареи. Нужна доступная схема и разрешение политики. UAC для точки восстановления. Для отката верните прежнюю схему.",
             "Active Windows plan. Power saver can reduce performance. High performance can increase heat and battery use. Requires an available plan and policy permission. UAC for the restore point. Undo returns to the previous plan.");
         box.Children.Add(Label(detail,14,false,true));
-        var plan=new ComboBox{Header=T("Сейчас · ","Current · ")+names[current],ItemsSource=names,SelectedIndex=current};
+        var plan=new ComboBox{Header=T("Сейчас · ","Current · ")+names[current],ItemsSource=available.Select(i=>names[i]).ToArray(),SelectedIndex=Array.IndexOf(available,current)};
         box.Children.Add(plan);
         async Task ChangePlan(int target,bool undo){
             var name=names[current]+" → "+names[target];
@@ -298,12 +303,12 @@ public sealed partial class MainWindow
                 FlowResult(name+" · "+names[Operations.ActivePlan()]);
             },detail);
         }
-        var apply=ActionButton(T("Сменить схему","Switch plan"),async ()=>await ChangePlan(plan.SelectedIndex,false),true);
+        var apply=ActionButton(T("Сменить схему","Switch plan"),async ()=>await ChangePlan(available[plan.SelectedIndex],false),true);
         apply.IsEnabled=false;
-        plan.SelectionChanged+=(_,_)=>apply.IsEnabled=_flowJob==null && plan.SelectedIndex>=0 && plan.SelectedIndex!=current;
+        plan.SelectionChanged+=(_,_)=>apply.IsEnabled=_flowJob==null && plan.SelectedIndex>=0 && available[plan.SelectedIndex]!=current;
         box.Children.Add(apply);
         try{
-            if(Operations.UndoTarget("PowerPlan") is int old)
+            if(Operations.UndoTarget("PowerPlan") is int old && available.Contains(old))
                 box.Children.Add(ActionButton(T("Вернуть · ","Restore · ")+names[old],async ()=>await ChangePlan(old,true)));
         }catch(InvalidOperationException){}catch{box.Children.Add(Label(T("Журнал недоступен","History unavailable")));}
         return Card(box);
