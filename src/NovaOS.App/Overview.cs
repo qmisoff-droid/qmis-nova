@@ -181,7 +181,7 @@ public sealed partial class MainWindow
                     "Offline"=>T("Нет активных интерфейсов","No active interfaces"),
                     "Sampling"=>T("Ожидаем второй отсчёт","Waiting for second sample"),
                     "Denied"=>T("Недостаточно прав","Access denied"),_=>Missing});
-            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Занятость GPU (макс. движок)   ","GPU busiest engine   ")+Percent(g.Busy)+"\nVRAM · Σ   "+(g.Dedicated is double used?$"{used/1048576d:N0} MiB":Missing)+"\n"+T("Температура CPU — в состоянии Windows","CPU temperature in Windows status");
+            hardware.Text=$"CPU   {m.Processor??Missing}\n{m.Frequency??Missing} MHz · {T("номинал","nominal")}\nGPU   {m.Graphics??Missing}\n{T("Плата","Board")}   {m.Board??Missing}\nBIOS   {m.Bios??Missing}\n"+T("Занятость GPU (макс. движок)   ","GPU busiest engine   ")+Percent(g.Busy)+"\nVRAM · Σ   "+(g.Dedicated is double used?$"{used/1048576d:N0} MiB":Missing)+"\n"+T("Температуры CPU и GPU — в состоянии Windows","CPU and GPU temperatures in Windows status");
             disks.Text=T("Свободно на дисках","Free disk space")+"\n"+(m.Drives.Count==0?Missing:string.Join("\n",m.Drives.Select(d=>$"{d.Name}   {d.Free/1073741824d:F1} / {d.Size/1073741824d:F1} GiB   ({100d*d.Free/d.Size:F0}%)")));
             uptime.Text=UptimeText();
             if(advanced && (g.Busy==null || g.Dedicated==null))

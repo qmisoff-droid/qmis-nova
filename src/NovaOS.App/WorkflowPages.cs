@@ -214,6 +214,7 @@ public sealed partial class MainWindow
         content.Children.Add(progress);
         content.Children.Add(Label(T("Переход между шагами ничего не применяет. Действия в параметрах Windows выполняются вручную и не отслеживаются.",
             "Moving between steps changes nothing. Actions in Windows Settings are manual and not tracked."), 14, false, true));
+        void OpenGroup(SettingGroup group){_settingGroup=group;Go(2);}
         switch (step)
         {
             case 0:
@@ -236,12 +237,15 @@ public sealed partial class MainWindow
             case 3:
                 content.Children.Add(WindowsPage(T("Конфиденциальность","Privacy"), "ms-settings:privacy"));
                 content.Children.Add(WindowsPage(T("Персонализация","Personalization"), "ms-settings:personalization"));
-                content.Children.Add(ActionButton(T("Оформление проводника","Explorer appearance"), () => Go(2)));
+                content.Children.Add(ActionButton(T("Видимость имени ПК","Computer name visibility"),()=>OpenGroup(SettingGroup.Privacy)));
+                content.Children.Add(ActionButton(T("Оформление проводника","Explorer appearance"),()=>OpenGroup(SettingGroup.Appearance)));
                 break;
             case 4:
                 content.Children.Add(WindowsPage(T("Электропитание","Power"), "ms-settings:powersleep"));
                 content.Children.Add(WindowsPage(T("Автозагрузка","Startup"), "ms-settings:startupapps"));
-                content.Children.Add(ActionButton(T("Выбрать профиль","Choose profile"), () => Go(2), true));
+                content.Children.Add(ActionButton(T("Выбрать схему питания","Choose a power plan"),()=>OpenGroup(SettingGroup.Power)));
+                content.Children.Add(ActionButton(T("Автозагрузка NOVA","NOVA startup"),()=>OpenGroup(SettingGroup.Startup)));
+                content.Children.Add(ActionButton(T("Игровой режим","Game Mode"),()=>OpenGroup(SettingGroup.Gaming)));
                 break;
             default:
                 for (int i = 0; i < 5; i++)
@@ -276,7 +280,7 @@ public sealed partial class MainWindow
             reviewed.Click += (_, _) => { state.Reviewed[step] = reviewed.IsChecked == true; SavePlan(); };
             content.Children.Add(reviewed);
         }
-        void NavigateStep(int target) { state.Step = target; SavePlan(); RefreshPage(); }
+        void NavigateStep(int target) { state.Step = target; SavePlan(); Scroller.ChangeView(null,0,null,true); RefreshPage(); }
         var buttons = new Grid { ColumnSpacing = 8 };
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -333,14 +337,36 @@ public sealed partial class MainWindow
         true => T("Вкл.", "On"), false => T("Выкл.", "Off"), _ => T("Нет данных", "Unknown")
     };
     private string[] Profiles() => [T("Сбалансированный","Balanced"), T("Игровой","Gaming"), T("Ноутбук","Laptop")];
-    private static bool ManualOnly(string key)=>key is "NovaStartup" or "HideComputer";
+    private static bool ManualOnly(string key)=>!SettingGroups.InProfile(key);
     private bool TargetValue(string key) => key switch
     {
         "ShowExtensions" => true, "Transparency" => CurrentPlan.Profile == 0,
         "GameMode" => CurrentPlan.Profile == 1, "DragContents" or "TooltipMotion" or "TaskbarAnimations" or "MenuMotion" or "ComboMotion" => CurrentPlan.Profile == 0, _ => false
     };
-    private string ProfilePreview() => Profiles()[CurrentPlan.Profile] + "\n" +
-        string.Join("\n",Operations.Keys.Where(k=>!ManualOnly(k)).Select(k => KeyTitle(k) + " → " + ToggleText(TargetValue(k))));
+    private SettingGroup _settingGroup;
+    private string GroupTitle(SettingGroup group)=>group switch{
+        SettingGroup.Performance=>T("Производительность","Performance"),
+        SettingGroup.Gaming=>T("Игры","Gaming"),
+        SettingGroup.Privacy=>T("Конфиденциальность","Privacy"),
+        SettingGroup.Appearance=>T("Внешний вид","Appearance"),
+        SettingGroup.Startup=>T("Автозагрузка","Startup"),
+        SettingGroup.Cleanup=>T("Очистка","Cleanup"),
+        SettingGroup.Power=>T("Питание","Power"),
+        _=>T("Все категории","All categories")};
+
+    private string ProfilePreview()
+    {
+        var lines=new List<string>();
+        foreach(var key in Operations.Keys.Where(SettingGroups.InProfile)){
+            bool? actual;
+            try{actual=Operations.Read(key);}
+            catch{lines.Add(KeyTitle(key)+" · "+Missing);continue;}
+            var target=TargetValue(key);
+            if(actual!=target)lines.Add(KeyTitle(key)+"   "+ToggleText(actual)+" → "+ToggleText(target));
+        }
+        return Profiles()[CurrentPlan.Profile]+" · "+T("Сравнение со всеми настройками профиля","Full profile comparison")+"\n"+
+            (lines.Count==0?T("Все значения совпадают","All settings match"):string.Join("\n",lines));
+    }
 
     private FrameworkElement Energy()
     {
@@ -395,21 +421,36 @@ public sealed partial class MainWindow
             SavePlan();
             RefreshPage();
         };
-        summary.Children.Add(profiles);
-        summary.Children.Add(Label(ProfilePreview()));
+        summary.Children.Add(Pair(profiles,Label(ProfilePreview()),640));
         summary.Children.Add(Label(T("Подтверждайте каждое изменение отдельно. Может потребоваться повторный вход в Windows.",
             "Confirm changes individually. You may need to sign in again."),14,false,true));
         panel.Children.Add(Card(summary,true));
-        panel.Children.Add(Energy());
-        foreach (var key in Operations.Keys)
+        var groups=Enum.GetValues<SettingGroup>();
+        var filter=new ComboBox{Header=T("Категория","Category"),ItemsSource=groups.Select(GroupTitle).ToArray(),
+            SelectedIndex=(int)_settingGroup,HorizontalAlignment=HorizontalAlignment.Stretch};
+        filter.SelectionChanged+=(_,_)=>{
+            if(filter.SelectedIndex<0 || groups[filter.SelectedIndex]==_settingGroup)return;
+            _settingGroup=groups[filter.SelectedIndex];
+            RefreshPage();
+        };
+        panel.Children.Add(filter);
+        bool VisibleGroup(SettingGroup group)=>_settingGroup==SettingGroup.All || _settingGroup==group;
+        if(VisibleGroup(SettingGroup.Power))panel.Children.Add(Energy());
+        SettingGroup last=SettingGroup.All;
+        foreach (var key in Operations.Keys.OrderBy(SettingGroups.For))
         {
+            var group=SettingGroups.For(key);
+            if(!VisibleGroup(group))continue;
+            if(group!=last && _settingGroup==SettingGroup.All)panel.Children.Add(Label(GroupTitle(group),19,true));
+            last=group;
             bool? actual;
-            try { actual = Operations.Read(key); } catch { actual = null; }
+            bool failed=false;
+            try { actual = Operations.Read(key); } catch { actual = null; failed=true; }
             var item = Stack(9);
             item.Children.Add(Label(KeyTitle(key) + "   ·   " + ToggleText(actual),17,true));
             item.Children.Add(Label(KeyInfo(key)));
             item.Children.Add(Label(T("Текущий пользователь · UAC для точки восстановления · индивидуальный откат по журналу","Current user · UAC for restore point · individual undo from history"),12,false,true));
-            if(actual==null && (ManualOnly(key) || key is "TooltipMotion" or "DragContents" or "MenuMotion" or "ComboMotion")){
+            if(failed || actual==null && (ManualOnly(key) || key is "TooltipMotion" or "DragContents" or "MenuMotion" or "ComboMotion")){
                 item.Children.Add(Label(T("Чтение недоступно. Изменения заблокированы.","Cannot read state. Changes blocked.")));
                 panel.Children.Add(Card(item));
                 continue;
@@ -438,10 +479,17 @@ public sealed partial class MainWindow
             if(previous!=null)item.Children.Add(ActionButton(T("Вернуть · ","Restore · ")+previous, async () => await Change(true,false)));
             panel.Children.Add(Card(item));
         }
-        panel.Children.Add(WindowsPage(T("Автозагрузка","Startup"),"ms-settings:startupapps"));
-        panel.Children.Add(WindowsPage(T("Конфиденциальность","Privacy"),"ms-settings:privacy"));
-        panel.Children.Add(WindowsPage(T("Электропитание","Power"),"ms-settings:powersleep"));
-        panel.Children.Add(WindowsPage(T("Управление хранилищем Windows","Windows storage settings"),"ms-settings:storagesense"));
+        if(VisibleGroup(SettingGroup.Startup))panel.Children.Add(WindowsPage(T("Автозагрузка","Startup"),"ms-settings:startupapps"));
+        if(VisibleGroup(SettingGroup.Privacy))panel.Children.Add(WindowsPage(T("Конфиденциальность","Privacy"),"ms-settings:privacy"));
+        if(VisibleGroup(SettingGroup.Power))panel.Children.Add(WindowsPage(T("Электропитание","Power"),"ms-settings:powersleep"));
+        if(VisibleGroup(SettingGroup.Cleanup)){
+            var cleanup=Stack(8);
+            cleanup.Children.Add(Label(GroupTitle(SettingGroup.Cleanup),18,true));
+            cleanup.Children.Add(Label(T("Проверьте выбранные файлы в Windows. NOVA не удаляет их и не сможет отменить удаление.",
+                "Review files in Windows. NOVA does not delete them and cannot undo deletion.")));
+            cleanup.Children.Add(WindowsPage(T("Управление хранилищем Windows","Windows storage settings"),"ms-settings:storagesense"));
+            panel.Children.Add(Card(cleanup));
+        }
         panel.Children.Add(ActionButton(T("К мастеру","Back to setup"), () => Go(1)));
         return panel;
     }

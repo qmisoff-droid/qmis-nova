@@ -64,3 +64,16 @@ public sealed class OperationsTests
         Assert.ThrowsExactly<InvalidOperationException>(() => Operations.UndoIndex(history, "Transparency", 1));
     }
 }
+
+[TestClass]
+public sealed class GroupTests
+{
+    [TestMethod]
+    public void EveryControlHasACategoryAndSensitiveControlsStayManual()
+    {
+        foreach(string key in Operations.Keys.Append("PowerPlan")){
+            Assert.AreNotEqual(NovaOS.Presentation.SettingGroup.All,NovaOS.Presentation.SettingGroups.For(key));
+            Assert.AreEqual(key is not ("PowerPlan" or "HideComputer" or "NovaStartup"),NovaOS.Presentation.SettingGroups.InProfile(key));
+        }
+    }
+}

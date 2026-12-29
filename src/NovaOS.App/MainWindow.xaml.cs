@@ -252,7 +252,30 @@ public sealed partial class MainWindow : Window
         Root.Loaded-=VerifyStartup;
         App.TraceStartup("root loaded");
         try{
-            for(int i=1;i<=8;i++){Go(i%8);await Task.Delay(60);if(page==7)await PreviewSettings();App.TraceStartup("page "+page);}
+            // Exercise the new routes in memory. Never start a check, install or setting change.
+            _flowPlan=new Plan();
+            for(int i=1;i<=8;i++){
+                Go(i%8);
+                await Task.Delay(60);
+                if(page==1){
+                    for(int step=0;step<=5;step++){
+                        CurrentPlan.Step=step;
+                        RefreshPage();
+                        await Task.Delay(60);
+                    }
+                    App.TraceStartup("wizard plan, steps and summary rendered");
+                }
+                if(page==2){
+                    foreach(var group in Enum.GetValues<SettingGroup>()){
+                        _settingGroup=group;
+                        RefreshPage();
+                        await Task.Delay(60);
+                    }
+                    App.TraceStartup("optimization groups rendered");
+                }
+                if(page==7)await PreviewSettings();
+                App.TraceStartup("page "+page);
+            }
             await UpdateMonitor();
             await Task.Delay(350);
             await UpdateMonitor();
