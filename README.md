@@ -1,12 +1,12 @@
-# NOVA OS Toolkit · 1.0.0-rc.1
+# NOVA OS Toolkit · 1.0.0-rc.2
 
-[Скачать Setup x64](https://github.com/qmisoff-droid/qmis-nova/releases/download/v1.0.0-rc.1/NOVA-1.0.0-rc.1-Setup-x64.exe) · [SHA-256](https://github.com/qmisoff-droid/qmis-nova/releases/download/v1.0.0-rc.1/NOVA-1.0.0-rc.1-Setup-x64.exe.sha256)
+[Скачать Setup x64](https://github.com/qmisoff-droid/qmis-nova/releases/download/v1.0.0-rc.2/NOVA-1.0.0-rc.2-Setup-x64.exe) · [SHA-256](https://github.com/qmisoff-droid/qmis-nova/releases/download/v1.0.0-rc.2/NOVA-1.0.0-rc.2-Setup-x64.exe.sha256)
 
 Кандидат для проверки на Windows 10/11 x64. [Черновик PR №6](https://github.com/qmisoff-droid/qmis-nova/pull/6) содержит восемь разделов WinUI 3. Стабильный выпуск ещё не готов. [Статус проверки](docs/STATUS.md) и [изменения](CHANGELOG.md).
 
-## Изменения в PR №6
+## Что нового в RC2
 
-Ссылки на релиз выше ведут на прежнюю сборку. Обновлённое оформление, фирменная иконка и опция ярлыка доступны в тестовой ветке. Для сравнения откройте [проверки PR №6](https://github.com/qmisoff-droid/qmis-nova/pull/6/checks) и выберите пакет успешной сборки изменения интерфейса.
+Обновлены интерфейс, значок, мастер и очередь WinGet. Закройте NOVA перед установкой. Обновление поверх RC1 ещё не проверено. Перед изменениями сохраните резервную копию.
 
 В мастере установки новой версии по умолчанию отмечено создание ярлыка на рабочем столе текущего пользователя. Снимите отметку, если нужен только пункт меню «Пуск». Удаление через параметры Windows убирает созданный установщиком ярлык. Портативная версия ярлыков не создаёт.
 
@@ -14,8 +14,8 @@
 
 ## Установка и удаление
 
-1. В [GitHub Releases](https://github.com/qmisoff-droid/qmis-nova/releases/tag/v1.0.0-rc.1) выберите NOVA-1.0.0-rc.1-Setup-x64.exe и его .sha256 либо переносную версию win-x64.zip. Для загрузки пакета из CI в [проверках PR](https://github.com/qmisoff-droid/qmis-nova/pull/6/checks) откройте успешный Windows build и скачайте артефакт nova-win-x64. Войдите в GitHub. Срок хранения пакета 14 дней.
-2. При загрузке из CI распакуйте внешний ZIP. Сверьте SHA-256 нужного файла с выводом задания упаковки командой PowerShell `Get-FileHash .\NOVA-1.0.0-rc.1-Setup-x64.exe`. Сборка без цифровой подписи. Не отключайте защиту Windows.
+1. В [GitHub Releases](https://github.com/qmisoff-droid/qmis-nova/releases/tag/v1.0.0-rc.2) выберите NOVA-1.0.0-rc.2-Setup-x64.exe и его .sha256 либо переносную версию win-x64.zip. Для загрузки пакета из CI в [проверках PR](https://github.com/qmisoff-droid/qmis-nova/pull/6/checks) откройте успешный Windows build и скачайте артефакт nova-win-x64. Войдите в GitHub. Срок хранения пакета 14 дней.
+2. При загрузке из CI распакуйте внешний ZIP. Сверьте SHA-256 нужного файла с выводом задания упаковки командой PowerShell `Get-FileHash .\NOVA-1.0.0-rc.2-Setup-x64.exe`. Сборка без цифровой подписи. Не отключайте защиту Windows.
 3. Запустите Setup для установки в профиль текущего пользователя или полностью распакуйте внутренний ZIP win-x64 и откройте NovaOS.App.exe. Для запуска не требуются права администратора.
 4. Перед удалением при необходимости верните настройки через «Оптимизация». Удалите установленную версию через «Параметры → Приложения», переносную закройте и удалите её папку. Установленные через WinGet программы удаляются отдельно. Файлы мастера и оформления сохраняются в %LOCALAPPDATA%\NOVA-Toolkit, журнал отката в %LOCALAPPDATA%\NovaOS\Changes. Не удаляйте журнал до отката.
 

@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $root 'artifacts/app'
 $destination = Join-Path $root 'artifacts/release'
-$archive = Join-Path $destination 'NOVA-1.0.0-rc.1-win-x64.zip'
+$archive = Join-Path $destination 'NOVA-1.0.0-rc.2-win-x64.zip'
 $checksum = "$archive.sha256"
 
 foreach ($file in @('NovaOS.App.exe', 'NovaOS.App.pri', 'App.xbf', 'MainWindow.xbf',
@@ -53,10 +53,10 @@ if (-not (Test-Path -LiteralPath $compiler)) {
 }
 & $compiler /Qp (Join-Path $PSScriptRoot 'setup.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
-$sourceZip = Join-Path $destination 'NOVA-1.0.0-rc.1-source.zip'
+$sourceZip = Join-Path $destination 'NOVA-1.0.0-rc.2-source.zip'
 git -C $root archive --format=zip --output=$sourceZip HEAD
 if ($LASTEXITCODE -ne 0) { throw 'Source export failed' }
-foreach ($item in @($sourceZip, (Join-Path $destination 'NOVA-1.0.0-rc.1-Setup-x64.exe'))) {
+foreach ($item in @($sourceZip, (Join-Path $destination 'NOVA-1.0.0-rc.2-Setup-x64.exe'))) {
     $digest = (Get-FileHash -LiteralPath $item -Algorithm SHA256).Hash.ToLowerInvariant()
     "$digest  $([IO.Path]::GetFileName($item))" | Set-Content -LiteralPath "$item.sha256" -Encoding ascii
     Write-Output "$item SHA-256: $digest"

@@ -11,7 +11,7 @@ $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (-not (Test-Path $compiler)) { $compiler = (Get-Command ISCC.exe -ErrorAction Stop).Source }
 & $compiler /Q /DIsolated (Join-Path $PSScriptRoot 'setup.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Validation setup failed' }
-$setup = Join-Path $root 'artifacts/validation/NOVA-1.0.0-rc.1-Setup-x64.exe'
+$setup = Join-Path $root 'artifacts/validation/NOVA-1.0.0-rc.2-Setup-x64.exe'
 $destination = Join-Path $env:RUNNER_TEMP ("NOVA проверка " + [guid]::NewGuid().ToString('N'))
 $uninstall = Join-Path $destination 'unins000.exe'
 $program = Join-Path $destination 'NovaOS.App.exe'

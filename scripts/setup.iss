@@ -10,13 +10,13 @@ OutputDir=..\artifacts\release
 #endif
 AppId=NOVA.OS.Toolkit
 AppName=NOVA OS Toolkit
-AppVersion=1.0.0-rc.1
+AppVersion=1.0.0-rc.2
 DefaultDirName={localappdata}\Programs\NOVA OS Toolkit
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
-OutputBaseFilename=NOVA-1.0.0-rc.1-Setup-x64
+OutputBaseFilename=NOVA-1.0.0-rc.2-Setup-x64
 Compression=lzma2/fast
 SolidCompression=yes
 UninstallDisplayIcon={app}\NovaOS.App.exe
